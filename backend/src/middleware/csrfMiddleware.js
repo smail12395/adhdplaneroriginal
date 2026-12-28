@@ -1,12 +1,14 @@
 import crypto from "node:crypto";
+import { env } from "../config/env.js";
 
 export function setCsrfCookie(res) {
   const token = crypto.randomBytes(32).toString("hex");
   res.clearCookie("csrfToken", { path: "/api/v1" });
+  const isProduction = env.nodeEnv === "production";
   res.cookie("csrfToken", token, {
     httpOnly: false,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
+    sameSite: isProduction ? "none" : "lax",
+    secure: isProduction,
     path: "/"
   });
   return token;

@@ -10,10 +10,11 @@ import {
 } from "@adhd-planner/core";
 
 export function setAuthCookies(res, refreshToken) {
+  const isProduction = env.nodeEnv === "production";
   res.cookie("refreshToken", refreshToken, {
     httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
+    sameSite: isProduction ? "none" : "lax",
+    secure: isProduction,
     path: "/api/v1/auth"
   });
   setCsrfCookie(res);
@@ -83,9 +84,15 @@ export const authController = {
         refreshToken: providedRefreshToken
       });
       await authService.logout(refreshToken);
-      res.clearCookie("refreshToken", { path: "/api/v1/auth" });
-      res.clearCookie("csrfToken", { path: "/" });
-      res.clearCookie("csrfToken", { path: "/api/v1" });
+      const isProduction = env.nodeEnv === "production";
+      const clearCookieOpts = {
+        path: "/api/v1/auth",
+        sameSite: isProduction ? "none" : "lax",
+        secure: isProduction
+      };
+      res.clearCookie("refreshToken", clearCookieOpts);
+      res.clearCookie("csrfToken", { ...clearCookieOpts, path: "/" });
+      res.clearCookie("csrfToken", { ...clearCookieOpts, path: "/api/v1" });
       res.json({ data: { message: "Logged out" } });
     } catch (error) {
       next(error);
@@ -95,9 +102,15 @@ export const authController = {
   async logoutAll(req, res, next) {
     try {
       await authService.logoutAll(req.user._id);
-      res.clearCookie("refreshToken", { path: "/api/v1/auth" });
-      res.clearCookie("csrfToken", { path: "/" });
-      res.clearCookie("csrfToken", { path: "/api/v1" });
+      const isProduction = env.nodeEnv === "production";
+      const clearCookieOpts = {
+        path: "/api/v1/auth",
+        sameSite: isProduction ? "none" : "lax",
+        secure: isProduction
+      };
+      res.clearCookie("refreshToken", clearCookieOpts);
+      res.clearCookie("csrfToken", { ...clearCookieOpts, path: "/" });
+      res.clearCookie("csrfToken", { ...clearCookieOpts, path: "/api/v1" });
       res.json({ data: { message: "Logged out from all sessions" } });
     } catch (error) {
       next(error);
