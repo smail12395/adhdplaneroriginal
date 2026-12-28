@@ -1,0 +1,70 @@
+import mongoose from "mongoose";
+
+const recurrenceSchema = new mongoose.Schema(
+  {
+    frequency: {
+      type: String,
+      enum: ["daily", "weekdays", "weekly", "selected-weekdays", "monthly", "custom"]
+    },
+    interval: { type: Number, min: 1, max: 365, default: 1 },
+    weekdays: [{ type: Number, min: 0, max: 6 }],
+    startDate: { type: Date },
+    endDate: { type: Date }
+  },
+  { _id: false }
+);
+
+const taskSchema = new mongoose.Schema({
+  // Every task must belong to a specific, authenticated user.
+  userId: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true, index: true },
+  title: { type: String, required: true, trim: true, maxlength: 160 },
+  description: { type: String, default: "", maxlength: 2000 },
+  priority: { type: String, enum: ["low", "medium", "high"], default: "medium" },
+  status: {
+    type: String,
+    enum: ["inbox", "todo", "in-progress", "completed", "archived"],
+    default: "todo"
+  },
+  dueDate: { type: Date, default: null },
+  estimatedMinutes: { type: Number, min: 1, max: 1440, default: null },
+  actualMinutes: { type: Number, min: 1, max: 1440, default: null },
+  energyRequired: { type: String, enum: ["low", "medium", "high"], default: "medium" },
+  category: { type: String, trim: true, maxlength: 80 },
+  projectId: { type: mongoose.Schema.Types.ObjectId },
+  parentTaskId: { type: mongoose.Schema.Types.ObjectId, ref: "Task", default: null },
+  scheduledStart: { type: Date, default: null },
+  scheduledEnd: { type: Date, default: null },
+  recurrence: { type: recurrenceSchema, default: undefined },
+  seriesId: { type: mongoose.Schema.Types.ObjectId, ref: "Task", default: null },
+  occurrenceDate: { type: Date, default: null },
+  skippedAt: { type: Date, default: null },
+  completedAt: { type: Date, default: null }
+}, { timestamps: true });
+
+// Indexes for common queries: user-scoped listing, status filtering, due-date lookups.
+taskSchema.index({ userId: 1, status: 1, dueDate: 1, updatedAt: -1 });
+taskSchema.index({ userId: 1, updatedAt: -1 });
+taskSchema.index({ userId: 1, parentTaskId: 1, status: 1 });
+taskSchema.index(
+  { userId: 1, seriesId: 1, occurrenceDate: 1 },
+  {
+    unique: true,
+    partialFilterExpression: {
+      seriesId: { $type: "objectId" },
+      occurrenceDate: { $type: "date" }
+    }
+  }
+);
+
+taskSchema.pre("validate", function (next) {
+  if (
+    this.scheduledStart &&
+    this.scheduledEnd &&
+    this.scheduledEnd <= this.scheduledStart
+  ) {
+    this.invalidate("scheduledEnd", "scheduledEnd must be after scheduledStart");
+  }
+  next();
+});
+
+export const Task = mongoose.model("Task", taskSchema);

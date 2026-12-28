@@ -1,0 +1,290 @@
+import jwt from "jsonwebtoken";
+import crypto from "node:crypto";
+import bcrypt from "bcryptjs";
+import { User } from "../models/User.js";
+import { RefreshToken } from "../models/RefreshToken.js";
+import { env } from "../config/env.js";
+import { OAuth2Client } from "google-auth-library";
+import { hashRefreshToken } from "../utils/tokenHash.js";
+
+const oauth2Client = new OAuth2Client(env.googleClientId || undefined);
+
+function getGoogleRedirectUri() {
+  try {
+    const parsed = new URL(env.googleRedirectUri);
+    if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+      return parsed.toString();
+    }
+  } catch {
+    // Fall back to the local callback in development.
+  }
+
+  return env.nodeEnv === "production"
+    ? ""
+    : "http://localhost:4000/api/v1/auth/google/callback";
+}
+
+function getGoogleOAuthClient() {
+  const redirectUri = getGoogleRedirectUri();
+  if (!env.googleClientId || !env.googleClientSecret || !redirectUri) {
+    const error = new Error("Google OAuth configuration is incomplete");
+    error.statusCode = 503;
+    throw error;
+  }
+  return new OAuth2Client(
+    env.googleClientId,
+    env.googleClientSecret,
+    redirectUri
+  );
+}
+
+/**
+ * Parse a duration string like "15m", "7d", "1h", "30s" into milliseconds.
+ */
+function parseMs(value) {
+  const match = String(value).match(/^(\d+)(ms|s|m|h|d)$/);
+  if (!match) return 0;
+  const [, num, unit] = match;
+  const n = Number(num);
+  const multipliers = { ms: 1, s: 1_000, m: 60_000, h: 3_600_000, d: 86_400_000 };
+  return n * (multipliers[unit] ?? 0);
+}
+
+function signAccessToken(user) {
+  return jwt.sign(
+    { sub: user._id.toString(), email: user.email },
+    env.jwtAccessSecret,
+    { expiresIn: env.accessTokenExpiresIn }
+  );
+}
+
+function signRefreshToken(user) {
+  return jwt.sign({
+    sub: user._id.toString(),
+    jti: crypto.randomUUID()
+  }, env.jwtRefreshSecret, {
+    expiresIn: env.refreshTokenExpiresIn
+  });
+}
+
+async function createSession(user) {
+  const accessToken = signAccessToken(user);
+  const refreshToken = signRefreshToken(user);
+  const tokenHash = hashRefreshToken(refreshToken, env.jwtRefreshSecret);
+
+  await RefreshToken.create({
+    userId: user._id,
+    tokenHash,
+    expiresAt: new Date(Date.now() + parseMs(env.refreshTokenExpiresIn))
+  });
+
+  user.lastLoginAt = new Date();
+  await user.save();
+
+  return { accessToken, refreshToken };
+}
+
+export const authService = {
+  getGoogleClientId() {
+    return env.googleClientId || null;
+  },
+
+  getGoogleAuthorizationUrl() {
+    const client = getGoogleOAuthClient();
+    return client.generateAuthUrl({
+      access_type: "online",
+      scope: ["openid", "email", "profile"],
+      prompt: "select_account",
+      redirect_uri: getGoogleRedirectUri()
+    });
+  },
+
+  async exchangeGoogleCode(code) {
+    const client = getGoogleOAuthClient();
+    const { tokens } = await client.getToken(code);
+    if (!tokens.id_token) {
+      const error = new Error("Google did not return an ID token");
+      error.statusCode = 401;
+      throw error;
+    }
+    const profile = await authService.verifyGoogleIdToken(tokens.id_token);
+    return authService.findOrCreateGoogleUser(profile);
+  },
+
+  async register({ name, email, password }) {
+    const normalizedEmail = String(email).trim().toLowerCase();
+
+    const existing = await User.findOne({ email: normalizedEmail });
+    if (existing) {
+      const error = new Error("Email already registered");
+      error.statusCode = 409;
+      throw error;
+    }
+
+    const user = await User.create({
+      name: String(name).trim(),
+      email: normalizedEmail,
+      passwordHash: password,
+      authProviders: ["local"]
+    });
+
+    const tokens = await createSession(user);
+    return { user: user.toJSON(), ...tokens };
+  },
+
+  async login({ email, password }) {
+    const normalizedEmail = String(email).trim().toLowerCase();
+    const user = await User.findOne({ email: normalizedEmail });
+
+    // Always run a bcrypt comparison so a missing user does not short-circuit
+    // and reveal whether the email exists (timing attack mitigation).
+    const isValid = user
+      ? await user.comparePassword(password)
+      : await bcrypt.compare(password, "$2a$10$invalidplaceholderhashformissinguser");
+
+    if (!user || !isValid) {
+      const error = new Error("Invalid email or password");
+      error.statusCode = 401;
+      throw error;
+    }
+
+    if (!user.isActive) {
+      const error = new Error("Account is inactive");
+      error.statusCode = 403;
+      throw error;
+    }
+
+    const tokens = await createSession(user);
+    return { user: user.toJSON(), ...tokens };
+  },
+  async rotateRefreshToken(refreshToken) {
+    let decoded;
+    try {
+      decoded = jwt.verify(refreshToken, env.jwtRefreshSecret);
+    } catch {
+      const error = new Error("Invalid refresh token");
+      error.statusCode = 401;
+      throw error;
+    }
+
+    const userId = decoded && decoded.sub ? decoded.sub : null;
+    if (!userId) {
+      const error = new Error("Invalid refresh token");
+      error.statusCode = 401;
+      throw error;
+    }
+
+    const tokenHash = hashRefreshToken(refreshToken, env.jwtRefreshSecret);
+    const record = await RefreshToken.findOne({ userId, tokenHash });
+
+    if (!record) {
+      const error = new Error("Invalid or expired refresh token");
+      error.statusCode = 401;
+      throw error;
+    }
+
+    // Refresh-token rotation / reuse detection: a previously revoked token
+    // being presented again likely means theft. Revoke all of the user's
+    // sessions and refuse.
+    if (record.revokedAt) {
+      await RefreshToken.updateMany({ userId, revokedAt: null }, { revokedAt: new Date() });
+      const error = new Error("Invalid refresh token");
+      error.statusCode = 401;
+      throw error;
+    }
+
+    if (record.expiresAt < new Date()) {
+      const error = new Error("Invalid or expired refresh token");
+      error.statusCode = 401;
+      throw error;
+    }
+
+    // Rotate: revoke the old token and issue a new session.
+    record.revokedAt = new Date();
+    await record.save();
+
+    const user = await User.findById(userId);
+    if (!user || !user.isActive) {
+      const error = new Error("Invalid refresh token");
+      error.statusCode = 401;
+      throw error;
+    }
+
+    const tokens = await createSession(user);
+    return { user: user.toJSON(), ...tokens };
+  },
+
+  async logout(refreshToken) {
+    if (refreshToken) {
+      const tokenHash = hashRefreshToken(refreshToken, env.jwtRefreshSecret);
+      await RefreshToken.updateMany({ tokenHash }, { revokedAt: new Date() });
+    }
+  },
+
+  async logoutAll(userId) {
+    await RefreshToken.updateMany({ userId, revokedAt: null }, { revokedAt: new Date() });
+  },
+
+  async verifyGoogleIdToken(idToken) {
+    const ticket = await oauth2Client.verifyIdToken({
+      idToken,
+      audience: env.googleClientId
+    });
+    const payload = ticket.getPayload();
+    if (!payload) {
+      const error = new Error("Invalid Google ID token");
+      error.statusCode = 401;
+      throw error;
+    }
+    return payload;
+  },
+
+  async findOrCreateGoogleUser(googleProfile) {
+    const { sub: googleId, email, name, picture } = googleProfile;
+    const normalizedEmail = String(email).trim().toLowerCase();
+
+    let user = await User.findOne({ googleId });
+    if (user) {
+      if (!user.isActive) {
+        const error = new Error("Account is inactive");
+        error.statusCode = 403;
+        throw error;
+      }
+      const tokens = await createSession(user);
+      return { user: user.toJSON(), ...tokens };
+    }
+
+    user = await User.findOne({ email: normalizedEmail });
+    if (user) {
+      if (!googleProfile.email_verified) {
+        const error = new Error("Google email address is not verified");
+        error.statusCode = 403;
+        throw error;
+      }
+      // Link Google to an existing account only after Google proved email
+      // ownership (email_verified). Merge the providers.
+      if (user.authProviders && !user.authProviders.includes("google")) {
+        user.authProviders = [...user.authProviders, "google"];
+      } else if (!user.authProviders || user.authProviders.length === 0) {
+        user.authProviders = ["google"];
+      }
+      user.googleId = googleId;
+      if (picture && !user.avatar) user.avatar = picture;
+      user.emailVerified = user.emailVerified || googleProfile.email_verified;
+      await user.save();
+      const tokens = await createSession(user);
+      return { user: user.toJSON(), ...tokens };
+    }
+
+    user = await User.create({
+      name: name || "",
+      email: normalizedEmail,
+      googleId,
+      avatar: picture || undefined,
+      authProviders: ["google"],
+      emailVerified: !!googleProfile.email_verified
+    });
+    const tokens = await createSession(user);
+    return { user: user.toJSON(), ...tokens };
+  }
+};

@@ -1,0 +1,283 @@
+const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/+$/, "");
+
+// Tokens live in module memory (not localStorage) so they are not trivially
+// readable by third-party scripts. The browser also receives an HttpOnly
+// refresh cookie; native clients read the refresh token from the response body.
+let accessToken = null;
+let refreshToken = null;
+let refreshPromise = null;
+let googleConfigPromise = null;
+let requestSequence = 0;
+
+export class ApiError extends Error {
+  constructor(message, { status, details, requestId, code } = {}) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.details = details || [];
+    this.requestId = requestId;
+    this.code = code;
+  }
+}
+
+export function setAuthTokens(at, rt) {
+  accessToken = at;
+  refreshToken = rt;
+}
+
+export function getAccessToken() {
+  return accessToken;
+}
+
+export function clearAuthTokens() {
+  accessToken = null;
+  refreshToken = null;
+}
+
+function getCsrfToken() {
+  if (typeof document === "undefined") return "";
+  const match = document.cookie.match(/(?:^|;\s*)csrfToken=([^;]+)/);
+  return match ? decodeURIComponent(match[1]) : "";
+}
+
+async function parseResponse(response) {
+  if (response.status === 204) return null;
+  return response.json();
+}
+
+async function fetchWithDiagnostics(url, options, endpoint, requestId) {
+  try {
+    return await fetch(url, options);
+  } catch (error) {
+    console.error("[API]", {
+      endpoint,
+      status: 0,
+      requestId,
+      message: "Network request failed"
+    });
+    throw new ApiError("Network request failed", {
+      status: 0,
+      requestId,
+      code: "NETWORK_ERROR"
+    });
+  }
+}
+
+async function request(path, options = {}) {
+  requestSequence += 1;
+  const csrfToken = getCsrfToken();
+  const requestId = `web-${Date.now()}-${requestSequence}`;
+  const headers = {
+    "Content-Type": "application/json",
+    ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+    ...(csrfToken ? { "X-CSRF-Token": csrfToken } : {}),
+    "X-Request-ID": requestId,
+    ...options.headers
+  };
+
+  let response = await fetchWithDiagnostics(`${API_BASE}/api/v1${path}`, {
+    headers,
+    credentials: "include",
+    ...options
+  }, path, requestId);
+
+  // Automatic access-token refresh on 401 (refresh endpoint is exempt).
+  if (
+    response.status === 401 &&
+    accessToken &&
+    !path.includes("/auth/refresh")
+  ) {
+    const newToken = await refreshAccessToken();
+    headers.Authorization = `Bearer ${newToken}`;
+    response = await fetchWithDiagnostics(`${API_BASE}/api/v1${path}`, {
+      headers,
+      credentials: "include",
+      ...options
+    }, path, requestId);
+  }
+
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}));
+    const error = new ApiError(
+      body.error ?? `Request failed (${response.status})`,
+      {
+        status: response.status,
+        details: body.details,
+        requestId: response.headers.get("x-request-id") || requestId,
+        code: body.code
+      }
+    );
+    console.error("[API]", {
+      endpoint: path,
+      status: response.status,
+      requestId: error.requestId,
+      code: error.code,
+      message: error.message,
+      details: error.details
+    });
+    throw error;
+  }
+
+  return parseResponse(response);
+}
+
+async function refreshAccessToken() {
+  if (refreshPromise) return refreshPromise;
+  refreshPromise = (async () => {
+    try {
+      const refreshRequestId = `web-${Date.now()}-${requestSequence + 1}`;
+      const response = await fetchWithDiagnostics(`${API_BASE}/api/v1/auth/refresh`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Request-ID": refreshRequestId
+        },
+        credentials: "include"
+      }, "/auth/refresh", refreshRequestId);
+      if (!response.ok) throw new Error("Refresh failed");
+      const data = await response.json();
+      setAuthTokens(data.data.accessToken, data.data.refreshToken);
+      return data.data.accessToken;
+    } finally {
+      refreshPromise = null;
+    }
+  })();
+  return refreshPromise;
+}
+
+function queryString(query = {}) {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    if (value !== undefined && value !== null && value !== "") {
+      params.set(key, String(value));
+    }
+  }
+  const result = params.toString();
+  return result ? `?${result}` : "";
+}
+
+export const api = {
+  getFocusSessions: (limit = 20) => request(`/focus-sessions${queryString({ limit })}`),
+  createFocusSession: (session) => request("/focus-sessions", {
+    method: "POST",
+    body: JSON.stringify(session)
+  }),
+  getTaskSuggestions: (context = {}) => request(`/tasks/suggestions${queryString(context)}`),
+  getDashboard: () => request("/dashboard"),
+  getTasks: (query = {}) => request(`/tasks${queryString(query)}`),
+  getTask: (id) => request(`/tasks/${id}`),
+  createTask: (task) =>
+    request("/tasks", {
+      method: "POST",
+      body: JSON.stringify(task)
+    }),
+  updateTask: (id, patch) =>
+    request(`/tasks/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(patch)
+    }),
+  deleteTask: (id) => request(`/tasks/${id}`, { method: "DELETE" }),
+  skipTask: (id) =>
+    request(`/tasks/${id}/skip`, {
+      method: "POST"
+    }),
+  rescheduleTask: (id, patch) =>
+    request(`/tasks/${id}/reschedule`, {
+      method: "POST",
+      body: JSON.stringify(patch)
+    }),
+  generateRecurring: (range) =>
+    request("/tasks/recurring/generate", {
+      method: "POST",
+      body: JSON.stringify(range)
+    }),
+  getInbox: (query = {}) => request(`/inbox${queryString(query)}`),
+  createInbox: (item) =>
+    request("/inbox", {
+      method: "POST",
+      body: JSON.stringify(item)
+    }),
+  updateInbox: (id, patch) =>
+    request(`/inbox/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(patch)
+    }),
+  deleteInbox: (id) => request(`/inbox/${id}`, { method: "DELETE" }),
+  convertInbox: (id, patch = {}) =>
+    request(`/inbox/${id}/convert`, {
+      method: "POST",
+      body: JSON.stringify(patch)
+    }),
+  getTimeBlocks: (from, to) =>
+    request(`/time-blocks${queryString({ from, to })}`),
+  createTimeBlock: (block) =>
+    request("/time-blocks", {
+      method: "POST",
+      body: JSON.stringify(block)
+    }),
+  updateTimeBlock: (id, patch) =>
+    request(`/time-blocks/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(patch)
+    }),
+  deleteTimeBlock: (id) =>
+    request(`/time-blocks/${id}`, { method: "DELETE" }),
+  login: (email, password) =>
+    request("/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ email, password })
+    }),
+  register: (name, email, password) =>
+    request("/auth/register", {
+      method: "POST",
+      body: JSON.stringify({ name, email, password })
+    }),
+  googleLogin: (idToken) =>
+    request("/auth/google", {
+      method: "POST",
+      body: JSON.stringify({ idToken })
+    }),
+  getGoogleConfig: () => {
+    if (!googleConfigPromise) {
+      googleConfigPromise = request("/auth/google/config").catch((error) => {
+        googleConfigPromise = null;
+        throw error;
+      });
+    }
+    return googleConfigPromise;
+  },
+  googleStartUrl: () => `${API_BASE}/api/v1/auth/google/start`,
+  getProfile: () => request("/users/me"),
+  updateProfile: (patch) =>
+    request("/users/me", {
+      method: "PATCH",
+      body: JSON.stringify(patch)
+    }),
+  updatePreferences: (patch) =>
+    request("/users/me/preferences", {
+      method: "PATCH",
+      body: JSON.stringify(patch)
+    }),
+  changePassword: (currentPassword, newPassword) =>
+    request("/users/me/password", {
+      method: "PATCH",
+      body: JSON.stringify({ currentPassword, newPassword })
+    }),
+  deleteAccount: () =>
+    request("/users/me", {
+      method: "DELETE"
+    }),
+  logoutAll: () =>
+    request("/auth/logout-all", {
+      method: "POST"
+    }),
+  getPlannerToday: (date) =>
+    request(`/planner/today${queryString(date ? { date } : {})}`),
+  getPlannerWeek: (date) =>
+    request(`/planner/week${queryString(date ? { date } : {})}`),
+  getPlannerRecovery: (date) =>
+    request(`/planner/recovery${queryString(date ? { date } : {})}`),
+  me: () => request("/auth/me"),
+  logout: () => request("/auth/logout", { method: "POST" }),
+  refresh: () => request("/auth/refresh", { method: "POST" })
+};

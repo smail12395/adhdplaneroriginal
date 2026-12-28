@@ -1,0 +1,218 @@
+import {
+  createTaskSchema,
+  updateTaskSchema,
+  rankTasks,
+  recurringGenerateSchema,
+  rescheduleSchema,
+  getRecurrenceDates,
+  taskListQuerySchema
+} from "@adhd-planner/core";
+import { taskRepository } from "../repositories/taskRepository.js";
+
+function escapeRegex(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+export const taskService = {
+  async list(query, userId) {
+    const data = taskListQuerySchema.parse(query);
+    return taskRepository.list({
+      userId,
+      limit: data.limit,
+      page: data.page,
+      status: data.status,
+      priority: data.priority,
+      category: data.category,
+      search: data.search ? escapeRegex(data.search) : undefined,
+      dueDateFrom: data.dueFrom ? new Date(data.dueFrom) : undefined,
+      dueDateTo: data.dueTo ? new Date(data.dueTo) : undefined,
+      parentTaskId: data.parentTaskId,
+      sort: data.sort
+    });
+  },
+
+  async listPage(query, userId) {
+    const data = taskListQuerySchema.parse(query);
+    const limit = data.limit;
+    const page = data.page;
+    const filters = {
+      userId,
+      limit,
+      page,
+      status: data.status,
+      priority: data.priority,
+      category: data.category,
+      search: data.search ? escapeRegex(data.search) : undefined,
+      dueDateFrom: data.dueFrom ? new Date(data.dueFrom) : undefined,
+      dueDateTo: data.dueTo ? new Date(data.dueTo) : undefined,
+      parentTaskId: data.parentTaskId,
+      sort: data.sort
+    };
+    const [tasks, total] = await Promise.all([
+      taskRepository.list(filters),
+      taskRepository.count(filters)
+    ]);
+    return {
+      tasks,
+      meta: {
+        total,
+        page,
+        limit,
+        totalPages: Math.ceil(total / limit)
+      }
+    };
+  },
+
+  async create(input, userId) {
+    const data = createTaskSchema.parse(input);
+    if (data.status === "completed") data.completedAt = new Date();
+    return taskRepository.create({
+      ...data,
+      userId,
+      dueDate: data.dueDate ? new Date(data.dueDate) : null,
+      scheduledStart: data.scheduledStart
+        ? new Date(data.scheduledStart)
+        : null,
+      scheduledEnd: data.scheduledEnd
+        ? new Date(data.scheduledEnd)
+        : null,
+      recurrence: data.recurrence
+        ? {
+            ...data.recurrence,
+            startDate: new Date(data.recurrence.startDate),
+            endDate: data.recurrence.endDate
+              ? new Date(data.recurrence.endDate)
+              : undefined
+          }
+        : undefined
+    });
+  },
+
+  async getById(id, userId) {
+    const task = await taskRepository.getById(id, userId);
+    if (!task) return null;
+    const subtasks = await taskRepository.list({
+      userId,
+      parentTaskId: id,
+      limit: 100
+    });
+    return { ...task, subtasks };
+  },
+
+  async update(id, input, userId, scope = "occurrence") {
+    const data = updateTaskSchema.parse(input);
+    if (data.dueDate !== undefined) {
+      data.dueDate = data.dueDate ? new Date(data.dueDate) : null;
+    }
+    if (data.scheduledStart !== undefined) {
+      data.scheduledStart = data.scheduledStart
+        ? new Date(data.scheduledStart)
+        : null;
+    }
+    if (data.scheduledEnd !== undefined) {
+      data.scheduledEnd = data.scheduledEnd
+        ? new Date(data.scheduledEnd)
+        : null;
+    }
+    if (data.recurrence !== undefined) {
+      data.recurrence = data.recurrence
+        ? {
+            ...data.recurrence,
+            startDate: new Date(data.recurrence.startDate),
+            endDate: data.recurrence.endDate
+              ? new Date(data.recurrence.endDate)
+              : undefined
+          }
+        : null;
+    }
+    if (data.status === "completed") {
+      data.completedAt = new Date();
+    } else if (data.status !== undefined) {
+      data.completedAt = null;
+    }
+
+    const existing = await taskRepository.getById(id, userId);
+    if (!existing) return null;
+
+    if (scope === "series") {
+      const templateId = existing.seriesId || existing._id;
+      await taskRepository.update(templateId, userId, data);
+      await taskRepository.updateSeries(templateId, userId, data);
+      return taskRepository.getById(id, userId);
+    }
+
+    return taskRepository.update(id, userId, data);
+  },
+
+  async remove(id, userId) {
+    return taskRepository.remove(id, userId);
+  },
+
+  async suggestions(context = {}, userId) {
+    const tasks = await taskRepository.list({ userId, limit: 100 });
+    return rankTasks(tasks, context, 3);
+  },
+
+  async skip(id, userId) {
+    const task = await taskRepository.getById(id, userId);
+    if (!task) return null;
+    return taskRepository.update(id, userId, {
+      status: "archived",
+      skippedAt: new Date()
+    });
+  },
+
+  async reschedule(id, input, userId) {
+    const data = rescheduleSchema.parse(input);
+    const task = await taskRepository.getById(id, userId);
+    if (!task) return null;
+    return taskRepository.update(id, userId, {
+      dueDate: data.dueDate ? new Date(data.dueDate) : null,
+      scheduledStart: data.scheduledStart
+        ? new Date(data.scheduledStart)
+        : null,
+      scheduledEnd: data.scheduledEnd
+        ? new Date(data.scheduledEnd)
+        : null
+    });
+  },
+
+  async generateRecurring(input, userId, timeZone) {
+    const data = recurringGenerateSchema.parse(input);
+    const templates = await taskRepository.listRecurringTemplates(userId);
+    const from = new Date(data.from);
+    const to = new Date(data.to);
+    let generated = 0;
+
+    for (const template of templates) {
+      const dates = getRecurrenceDates(
+        template.recurrence,
+        from,
+        to,
+        timeZone
+      );
+      for (const occurrenceDate of dates) {
+        const result = await taskRepository.upsertOccurrence({
+          userId,
+          title: template.title,
+          description: template.description,
+          priority: template.priority,
+          status: "todo",
+          dueDate: occurrenceDate,
+          estimatedMinutes: template.estimatedMinutes,
+          actualMinutes: null,
+          energyRequired: template.energyRequired,
+          category: template.category,
+          projectId: template.projectId,
+          parentTaskId: template.parentTaskId,
+          seriesId: template._id,
+          occurrenceDate,
+          recurrence: null
+        });
+        if (result.upsertedCount) generated += 1;
+      }
+    }
+
+    return { generated };
+  }
+};
