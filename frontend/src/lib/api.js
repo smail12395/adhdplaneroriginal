@@ -125,11 +125,13 @@ async function refreshAccessToken() {
   if (refreshPromise) return refreshPromise;
   refreshPromise = (async () => {
     try {
+      const csrfToken = getCsrfToken();
       const refreshRequestId = `web-${Date.now()}-${requestSequence + 1}`;
       const response = await fetchWithDiagnostics(`${API_BASE}/api/v1/auth/refresh`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          ...(csrfToken ? { "X-CSRF-Token": csrfToken } : {}),
           "X-Request-ID": refreshRequestId
         },
         credentials: "include"
