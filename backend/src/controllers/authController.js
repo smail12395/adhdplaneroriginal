@@ -1,4 +1,4 @@
-import { authService } from "../services/authService.js";
+import { authService, parseMs } from "../services/authService.js";
 import { setCsrfCookie } from "../middleware/csrfMiddleware.js";
 import { env } from "../config/env.js";
 import {
@@ -9,24 +9,46 @@ import {
   googleSchema
 } from "@adhd-planner/core";
 
-export function setAuthCookies(res, refreshToken) {
+/**
+ * Cookie options for the HttpOnly refresh token. Native clients ignore the
+ * cookie and carry the refresh token in the Authorization header or request
+ * body instead; the cookie exists for browser clients.
+ */
+function getCookieOptions() {
   const isProduction = env.nodeEnv === "production";
-  res.cookie("refreshToken", refreshToken, {
+  const maxAge = parseMs(env.refreshTokenExpiresIn);
+  return {
     httpOnly: true,
     sameSite: isProduction ? "none" : "lax",
     secure: isProduction,
-    path: "/api/v1/auth"
-  });
+    path: "/api/v1/auth",
+    maxAge
+  };
+}
+
+/**
+ * Browsers receive the refresh token exclusively through an HttpOnly cookie
+ * and must never read it from JavaScript. Native clients (Windows .exe,
+ * Android .apk) cannot rely on browser cookies, so they receive the refresh
+ * token in the JSON body and store it in platform-protected storage.
+ * Default to the browser strategy; clients opt in with `X-Client-Type: native`.
+ */
+function isNativeClient(req) {
+  return String(req.get("x-client-type") || "").toLowerCase() === "native";
+}
+
+export function setAuthCookies(res, refreshToken) {
+  res.cookie("refreshToken", refreshToken, getCookieOptions());
   setCsrfCookie(res);
 }
 
-function sendTokenResponse(res, statusCode, { user, accessToken, refreshToken }) {
-  setAuthCookies(res, refreshToken);
+function sendTokenResponse(res, statusCode, { user, accessToken, refreshToken }, req) {
+  const includeRefreshTokenInBody = isNativeClient(req);
   res.status(statusCode).json({
     data: {
       user,
       accessToken,
-      refreshToken
+      ...(includeRefreshTokenInBody ? { refreshToken } : {})
     }
   });
 }
@@ -36,7 +58,7 @@ export const authController = {
     try {
       const { name, email, password } = registerSchema.parse(req.body || {});
       const result = await authService.register({ name, email, password });
-      sendTokenResponse(res, 201, result);
+      sendTokenResponse(res, 201, result, req);
     } catch (error) {
       next(error);
     }
@@ -46,7 +68,7 @@ export const authController = {
     try {
       const { email, password } = loginSchema.parse(req.body || {});
       const result = await authService.login({ email, password });
-      sendTokenResponse(res, 200, result);
+      sendTokenResponse(res, 200, result, req);
     } catch (error) {
       next(error);
     }
@@ -54,8 +76,9 @@ export const authController = {
 
   async refresh(req, res, next) {
     try {
-      // Support refresh token from Bearer header, cookie, or body so both
-      // browser (HttpOnly cookie) and native clients (Bearer header) work.
+      // Browser clients present the HttpOnly refresh cookie automatically.
+      // Native clients send the refresh token from platform storage in the
+      // Authorization header or request body with X-Client-Type: native.
       let refreshToken =
         req.headers.authorization?.startsWith("Bearer ") &&
         req.headers.authorization.split(" ")[1];
@@ -70,7 +93,7 @@ export const authController = {
 
       refreshSchema.parse({ refreshToken });
       const result = await authService.rotateRefreshToken(refreshToken);
-      sendTokenResponse(res, 200, result);
+      sendTokenResponse(res, 200, result, req);
     } catch (error) {
       next(error);
     }
@@ -84,15 +107,9 @@ export const authController = {
         refreshToken: providedRefreshToken
       });
       await authService.logout(refreshToken);
-      const isProduction = env.nodeEnv === "production";
-      const clearCookieOpts = {
-        path: "/api/v1/auth",
-        sameSite: isProduction ? "none" : "lax",
-        secure: isProduction
-      };
-      res.clearCookie("refreshToken", clearCookieOpts);
-      res.clearCookie("csrfToken", { ...clearCookieOpts, path: "/" });
-      res.clearCookie("csrfToken", { ...clearCookieOpts, path: "/api/v1" });
+      res.clearCookie("refreshToken", getCookieOptions());
+      res.clearCookie("csrfToken", { ...getCookieOptions(), path: "/" });
+      res.clearCookie("csrfToken", { ...getCookieOptions(), path: "/api/v1" });
       res.json({ data: { message: "Logged out" } });
     } catch (error) {
       next(error);
@@ -102,15 +119,9 @@ export const authController = {
   async logoutAll(req, res, next) {
     try {
       await authService.logoutAll(req.user._id);
-      const isProduction = env.nodeEnv === "production";
-      const clearCookieOpts = {
-        path: "/api/v1/auth",
-        sameSite: isProduction ? "none" : "lax",
-        secure: isProduction
-      };
-      res.clearCookie("refreshToken", clearCookieOpts);
-      res.clearCookie("csrfToken", { ...clearCookieOpts, path: "/" });
-      res.clearCookie("csrfToken", { ...clearCookieOpts, path: "/api/v1" });
+      res.clearCookie("refreshToken", getCookieOptions());
+      res.clearCookie("csrfToken", { ...getCookieOptions(), path: "/" });
+      res.clearCookie("csrfToken", { ...getCookieOptions(), path: "/api/v1" });
       res.json({ data: { message: "Logged out from all sessions" } });
     } catch (error) {
       next(error);
@@ -164,7 +175,7 @@ export const authController = {
       const { idToken } = googleSchema.parse(req.body || {});
       const profile = await authService.verifyGoogleIdToken(idToken);
       const result = await authService.findOrCreateGoogleUser(profile);
-      sendTokenResponse(res, 200, result);
+      sendTokenResponse(res, 200, result, req);
     } catch (error) {
       next(error);
     }

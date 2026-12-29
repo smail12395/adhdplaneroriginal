@@ -8,6 +8,23 @@ let refreshToken = null;
 let refreshPromise = null;
 let googleConfigPromise = null;
 let requestSequence = 0;
+let onUnauthenticated = null;
+
+/**
+ * Register a handler (typically in the app root) that runs when an API
+ * request cannot be authenticated and the session cannot be restored. The
+ * handler should clear frontend auth state and redirect to the login page.
+ */
+export function setOnUnauthenticated(handler) {
+  onUnauthenticated = handler;
+}
+
+function signalUnauthenticated() {
+  clearAuthTokens();
+  if (typeof onUnauthenticated === "function") {
+    onUnauthenticated();
+  }
+}
 
 export class ApiError extends Error {
   constructor(message, { status, details, requestId, code } = {}) {
@@ -87,16 +104,24 @@ async function request(path, options = {}) {
     accessToken &&
     !path.includes("/auth/refresh")
   ) {
-    const newToken = await refreshAccessToken();
-    headers.Authorization = `Bearer ${newToken}`;
-    response = await fetchWithDiagnostics(`${API_BASE}/api/v1${path}`, {
-      headers,
-      credentials: "include",
-      ...options
-    }, path, requestId);
+    try {
+      const newToken = await refreshAccessToken();
+      headers.Authorization = `Bearer ${newToken}`;
+      response = await fetchWithDiagnostics(`${API_BASE}/api/v1${path}`, {
+        headers,
+        credentials: "include",
+        ...options
+      }, path, requestId);
+    } catch (refreshError) {
+      signalUnauthenticated();
+      throw refreshError;
+    }
   }
 
   if (!response.ok) {
+    if (response.status === 401) {
+      signalUnauthenticated();
+    }
     const body = await response.json().catch(() => ({}));
     const error = new ApiError(
       body.error ?? `Request failed (${response.status})`,
@@ -140,6 +165,10 @@ async function refreshAccessToken() {
       const data = await response.json();
       setAuthTokens(data.data.accessToken, data.data.refreshToken);
       return data.data.accessToken;
+    } catch {
+      clearAuthTokens();
+      signalUnauthenticated();
+      throw new Error("Refresh failed");
     } finally {
       refreshPromise = null;
     }

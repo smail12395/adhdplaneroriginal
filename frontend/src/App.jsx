@@ -1,6 +1,7 @@
-import { useEffect } from "react";
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { useEffect, useCallback } from "react";
+import { BrowserRouter, Routes, Route, Navigate, useNavigate } from "react-router-dom";
 import { useAuthStore } from "./store/authStore.js";
+import { setOnUnauthenticated } from "./lib/api.js";
 import Dashboard from "./pages/Dashboard.jsx";
 import Login from "./pages/Login.jsx";
 import Register from "./pages/Register.jsx";
@@ -121,11 +122,23 @@ function PrivateRoute({ children }) {
 export default function App() {
   const init = useAuthStore((state) => state.init);
   const syncTimezone = useAuthStore((state) => state.syncTimezone);
+  const clearSession = useAuthStore((state) => state.clearSession);
+  const navigate = useNavigate();
 
   // Restore any existing session (e.g. HttpOnly refresh cookie) on load.
   useEffect(() => {
     init();
   }, [init]);
+
+  // A protected request that cannot be authenticated (expired/revoked refresh
+  // cookie, or refresh endpoint itself failing) clears the local session and
+  // sends the user back to login.
+  useEffect(() => {
+    setOnUnauthenticated(() => {
+      clearSession();
+      navigate("/login", { replace: true });
+    });
+  }, [clearSession, navigate]);
 
   useEffect(() => {
     const sync = () => {

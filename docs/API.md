@@ -15,6 +15,57 @@ All authenticated endpoints require `Authorization: Bearer <access-token>`.
 - `GET /api/v1/auth/google/callback`
 - `GET /api/v1/auth/google/config`
 
+### Token model
+
+- **Access token**: short-lived JWT (default `15m`, `ACCESS_TOKEN_EXPIRES_IN`).
+  Returned in the JSON body of login/register/refresh/Google responses and
+  attached to protected requests as `Authorization: Bearer <access-token>`.
+  Never persisted to localStorage/sessionStorage; kept in frontend memory only.
+- **Refresh token**: long-lived JWT (default `7d`, `REFRESH_TOKEN_EXPIRES_IN`)
+  stored as a hash in the database with rotation. On every refresh the old
+  token is revoked and a new one issued; presenting a revoked token is treated
+  as theft and revokes all of the user's sessions.
+
+### Browser clients
+
+The refresh token is set by the backend as an `HttpOnly` cookie
+(`refreshToken`, path `/api/v1/auth`, `Max-Age` matching
+`REFRESH_TOKEN_EXPIRES_IN`, `Secure` and `SameSite=None` in production). It is
+**never** returned in the JSON body to browsers and is never readable by
+frontend JavaScript, which protects against XSS token theft. Automatic session
+restoration (page reload, browser close/reopen) calls `POST /api/v1/auth/refresh`
+with `credentials: include` so the cookie is sent. A CSRF token cookie
+(`csrfToken`) is also set; browser mutations require the `X-CSRF-Token` header
+read from that cookie.
+
+Login/register/refresh responses to browsers contain `user` and `accessToken`
+only — no `refreshToken`.
+
+### Native clients (Windows .exe, Android .apk)
+
+Native clients cannot rely on browser cookies. Send `X-Client-Type: native`
+with authentication requests and present the refresh token in the
+`Authorization: Bearer <refresh-token>` header or request body to
+`POST /api/v1/auth/refresh`. The response then includes `refreshToken` in the
+JSON body, which the client must store in platform-protected storage (Windows
+Credential Manager / DPAPI, Android EncryptedSharedPreferences or Keystore) and
+never in plain-text app preferences. The same endpoints, JWT format, rotation,
+revocation, and error contract apply to all clients.
+
+### Logout and revocation
+
+- `POST /api/v1/auth/logout` revokes the presented refresh token and clears
+  the refresh/CSRF cookies.
+- `POST /api/v1/auth/logout-all` (authenticated) revokes all of the user's
+  sessions.
+
+### CORS and credentials
+
+The backend accepts `credentials: true` requests from origins listed in
+`CLIENT_ORIGIN`. Set `CLIENT_ORIGIN` (and `FRONTEND_URL`) to the production
+frontend origin; cookies use `SameSite=None; Secure` in production, which works
+for both same-origin and cross-origin deployments.
+
 ## Profile
 
 - `GET /api/v1/users/me`
@@ -105,8 +156,10 @@ endpoints for history. A session does not automatically complete its task.
 The HTTP API is independent of the web UI. Windows and Android clients can
 use the deployed API origin plus `/api/v1`, JSON bodies, and the Bearer
 access token returned by login. Use the existing refresh endpoint when
-the access token expires. The browser client also supports cookies.
-Use ISO timestamps for instants and the user's IANA timezone for local
+the access token expires. The browser client receives its refresh token in an
+`HttpOnly` cookie; native clients opt in with `X-Client-Type: native` and
+receive the refresh token in the JSON body for storage in platform-protected
+storage. Use ISO timestamps for instants and the user's IANA timezone for local
 calendar display. Preserve the version prefix when adding clients.
 
 ## Time blocks

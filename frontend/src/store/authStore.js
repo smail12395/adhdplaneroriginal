@@ -9,47 +9,45 @@ import { isValidTimeZone } from "@adhd-planner/core";
 import { applyAppearance } from "../lib/appearance.js";
 
 let initPromise = null;
-const SESSION_HINT_KEY = "adhd-planner-session";
+const SESSION_MARKER_KEY = "adhd-planner-has-session";
 
-function hasSessionHint() {
+function hasSessionMarker() {
   try {
-    return sessionStorage.getItem(SESSION_HINT_KEY) === "1";
+    return localStorage.getItem(SESSION_MARKER_KEY) === "1";
   } catch {
     return false;
   }
 }
 
-function setSessionHint() {
+function setSessionMarker() {
   try {
-    sessionStorage.setItem(SESSION_HINT_KEY, "1");
+    localStorage.setItem(SESSION_MARKER_KEY, "1");
   } catch {
-    // Session storage can be unavailable in restricted browser contexts.
+    // Local storage can be unavailable in restricted browser contexts.
   }
 }
 
-function clearSessionHint() {
+function clearSessionMarker() {
   try {
-    sessionStorage.removeItem(SESSION_HINT_KEY);
+    localStorage.removeItem(SESSION_MARKER_KEY);
   } catch {
-    // Session storage can be unavailable in restricted browser contexts.
+    // Local storage can be unavailable in restricted browser contexts.
   }
 }
 
 export const useAuthStore = create((set, get) => ({
   user: null,
   accessToken: getAccessToken(),
-  refreshToken: null,
   isAuthenticated: false,
   isLoading: true,
   error: null,
 
-  setSession: (user, at, rt) => {
-    setAuthTokens(at, rt);
-    setSessionHint();
+  setSession: (user, at) => {
+    setAuthTokens(at);
+    setSessionMarker();
     set({
       user,
       accessToken: at,
-      refreshToken: rt,
       isAuthenticated: true,
       isLoading: false,
       error: null
@@ -65,11 +63,10 @@ export const useAuthStore = create((set, get) => ({
 
   clearSession: () => {
     clearAuthTokens();
-    clearSessionHint();
+    clearSessionMarker();
     set({
       user: null,
       accessToken: null,
-      refreshToken: null,
       isAuthenticated: false,
       isLoading: false,
       error: null
@@ -81,11 +78,7 @@ export const useAuthStore = create((set, get) => ({
     set({ isLoading: true, error: null });
     try {
       const data = await api.login(email, password);
-      get().setSession(
-        data.data.user,
-        data.data.accessToken,
-        data.data.refreshToken
-      );
+      get().setSession(data.data.user, data.data.accessToken);
       return { ok: true };
     } catch (err) {
       set({ error: err.message, isLoading: false });
@@ -97,11 +90,7 @@ export const useAuthStore = create((set, get) => ({
     set({ isLoading: true, error: null });
     try {
       const data = await api.register(name, email, password);
-      get().setSession(
-        data.data.user,
-        data.data.accessToken,
-        data.data.refreshToken
-      );
+      get().setSession(data.data.user, data.data.accessToken);
       return { ok: true };
     } catch (err) {
       set({ error: err.message, isLoading: false });
@@ -113,11 +102,7 @@ export const useAuthStore = create((set, get) => ({
     set({ isLoading: true, error: null });
     try {
       const data = await api.googleLogin(idToken);
-      get().setSession(
-        data.data.user,
-        data.data.accessToken,
-        data.data.refreshToken
-      );
+      get().setSession(data.data.user, data.data.accessToken);
       return { ok: true };
     } catch (err) {
       set({ error: err.message, isLoading: false });
@@ -137,11 +122,7 @@ export const useAuthStore = create((set, get) => ({
   refresh: async () => {
     try {
       const data = await api.refresh();
-      get().setSession(
-        data.data.user,
-        data.data.accessToken,
-        data.data.refreshToken
-      );
+      get().setSession(data.data.user, data.data.accessToken);
       return true;
     } catch {
       get().clearSession();
@@ -174,8 +155,10 @@ export const useAuthStore = create((set, get) => ({
     }
   },
 
-  // Attempt to restore a session (e.g. after a page reload) using the
-  // HttpOnly refresh cookie. Falls back to unauthenticated state.
+  // Attempt to restore a session (e.g. after a page reload or after the
+  // browser is closed and reopened) using the HttpOnly refresh cookie. The
+  // session marker avoids unnecessary refresh requests for guests who have
+  // never signed in or have already signed out.
   init: async () => {
     if (get().accessToken) {
       set({ isLoading: false });
@@ -186,12 +169,13 @@ export const useAuthStore = create((set, get) => ({
       typeof window !== "undefined" &&
       new URLSearchParams(window.location.search).get("google") === "success"
     ) {
-      setSessionHint();
+      setSessionMarker();
       window.history.replaceState({}, "", window.location.pathname);
     }
 
-    if (!hasSessionHint()) {
+    if (!hasSessionMarker()) {
       get().clearSession();
+      set({ isLoading: false });
       return false;
     }
 

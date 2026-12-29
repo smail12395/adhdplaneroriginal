@@ -8,9 +8,9 @@ import { env } from "../config/env.js";
 import { hashRefreshToken } from "../utils/tokenHash.js";
 
 test("refresh rotation rejects reused tokens and creates a new session", async () => {
-  const originalFindOne = RefreshToken.findOne;
   const originalCreate = RefreshToken.create;
   const originalFindById = User.findById;
+  const originalFindOneAndUpdate = RefreshToken.findOneAndUpdate;
   const originalUpdateMany = RefreshToken.updateMany;
   const originalAccessSecret = env.jwtAccessSecret;
   const originalRefreshSecret = env.jwtRefreshSecret;
@@ -27,10 +27,7 @@ test("refresh rotation rejects reused tokens and creates a new session", async (
     userId,
     tokenHash: hashRefreshToken(refreshToken, env.jwtRefreshSecret),
     expiresAt: new Date(Date.now() + 60_000),
-    revokedAt: null,
-    async save() {
-      this.revokedAt = new Date();
-    }
+    revokedAt: null
   };
   const user = {
     _id: { toString: () => userId },
@@ -42,7 +39,15 @@ test("refresh rotation rejects reused tokens and creates a new session", async (
     }
   };
 
-  RefreshToken.findOne = async () => record;
+  let rotations = 0;
+  RefreshToken.findOneAndUpdate = async () => {
+    rotations += 1;
+    if (rotations === 1) {
+      record.revokedAt = new Date();
+      return record;
+    }
+    return null;
+  };
   RefreshToken.create = async () => ({});
   RefreshToken.updateMany = async () => ({});
   User.findById = async () => user;
@@ -58,7 +63,7 @@ test("refresh rotation rejects reused tokens and creates a new session", async (
       /Invalid refresh token/
     );
   } finally {
-    RefreshToken.findOne = originalFindOne;
+    RefreshToken.findOneAndUpdate = originalFindOneAndUpdate;
     RefreshToken.create = originalCreate;
     RefreshToken.updateMany = originalUpdateMany;
     User.findById = originalFindById;

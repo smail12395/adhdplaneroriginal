@@ -29,7 +29,8 @@ clients. The current implementation now provides:
 - Improved Daily/Weekly Planner navigation and empty states.
 - A global accent/theme token system with Light, Dark, and System support.
 - Google GIS prompt with a secure redirect fallback.
-- Bearer authentication, refresh rotation, request IDs, and structured errors.
+- Bearer authentication, refresh-token rotation in HttpOnly cookies, request
+  IDs, and structured errors.
 
 ## Improvements completed
 
@@ -99,8 +100,20 @@ clients. The current implementation now provides:
 ### Cross-platform API readiness
 
 - Bearer access-token middleware verified.
-- Refresh-token rotation verified with a unique `jti` nonce.
-- Reused refresh tokens are rejected.
+- Refresh-token rotation verified with a unique `jti` nonce; rotation is now
+  atomic (`findOneAndUpdate`) so concurrent refresh requests cannot both
+  rotate the same token. Reused refresh tokens are rejected and treated as
+  theft, revoking all of the user's sessions.
+- Browser clients receive the refresh token exclusively in an `HttpOnly`,
+  `Secure`, `SameSite=None` cookie (`path=/api/v1/auth`,
+  `Max-Age` = `REFRESH_TOKEN_EXPIRES_IN`); the cookie value is never in the
+  JSON response to browsers and never readable by frontend JavaScript.
+- Native clients (Windows .exe, Android .apk) send `X-Client-Type: native`
+  and present the refresh token from platform-protected storage in the
+  `Authorization` header or body; the response then includes the refresh
+  token. No cookie assumptions are forced on native clients.
+- CSRF: `csrfToken` cookie plus `X-CSRF-Token` header for browser mutations;
+  skipped for cookie-less native clients.
 - Request IDs propagate from frontend to backend.
 - Structured request/error logs omit secrets and tokens.
 - Consistent validation details and request IDs.
@@ -109,32 +122,39 @@ clients. The current implementation now provides:
 
 ## Verification performed
 
-- `npm test` — 18 tests passed.
+- `npm test` — 21 tests passed (including bearer middleware and refresh
+  rotation/reuse tests).
 - `npm run build` — frontend production build passed.
-- Browser date picker:
-  - Today/Tomorrow/Next Week shortcuts worked.
-  - Locale-aware date preview worked.
-  - Task creation returned HTTP 201 with UTC due date.
-- Browser Daily Planner:
-  - Existing task selector populated.
-  - Adding an existing task returned HTTP 200.
-- Browser Weekly Planner:
-  - Date navigation did not render errors.
-- Browser Tasks:
-  - All Tasks defaulted and displayed task count.
-- Browser recurrence:
-  - Weekly task creation returned HTTP 201.
-  - Missing weekday validation displayed field-level error.
-- Browser API diagnostics:
-  - Invalid payload returned HTTP 400 with request ID and field details.
-- Browser Google:
-  - GIS failure showed a clear fallback.
-  - Redirect fallback reached Google.
-  - Google reported `redirect_uri_mismatch` until the URI is registered.
+- Browser checks:
+  - Date picker: Today/Tomorrow/Next Week shortcuts; locale-aware preview;
+    task creation returned HTTP 201 with UTC due date.
+  - Daily Planner: existing task selector; adding a task returned HTTP 200.
+  - Weekly Planner: date navigation rendered without errors.
+  - Tasks: All Tasks default with task count.
+  - Recurrence: weekly creation HTTP 201; missing weekday shows field error.
+  - API diagnostics: invalid payload HTTP 400 with request ID and details.
+  - Google: GIS failure fallback; redirect fallback reached Google
+    (`redirect_uri_mismatch` until the redirect URI is registered).
+- Backend auth lifecycle (unit-tested):
+  - Access token in frontend memory only; never written to
+    localStorage/sessionStorage.
+  - Refresh token in HttpOnly cookie only for browsers; `refreshToken`
+    absent from JSON responses to browser clients.
+  - Cookie attributes: `HttpOnly`, `Secure` in production,
+    `SameSite=None` in production / `Lax` in development,
+    `Path=/api/v1/auth`, `Max-Age` from `REFRESH_TOKEN_EXPIRES_IN`.
+  - Refresh rotation revokes the old token atomically; reused or expired
+    refresh tokens are rejected with HTTP 401.
+  - Reused refresh token triggers revocation of all user sessions.
+  - Logout revokes the token and clears cookies; logout-all revokes all
+    sessions.
+  - CORS with `credentials: true` from `CLIENT_ORIGIN`.
+- Browser date picker / Daily / Weekly / Tasks / recurrence checks from the
+  previous release remain valid.
 - Bearer middleware tests passed.
 - Refresh rotation/reuse tests passed.
-- Recurrence, timezone, invalid-date, task ownership filter, and pagination tests
-  passed.
+- Recurrence, timezone, invalid-date, task ownership filter, and pagination
+  tests passed.
 
 ## Manual configuration required
 
@@ -150,19 +170,40 @@ Google OAuth:
 JWT:
 
 - Configure separate `JWT_ACCESS_SECRET` and `JWT_REFRESH_SECRET` values for
-  production. The current local legacy `JWT_SECRET` fallback remains only for
-  compatibility.
+  production. The server refuses to start in production unless both are set
+  and differ; the local legacy `JWT_SECRET` fallback remains only for
+  development compatibility.
+- `ACCESS_TOKEN_EXPIRES_IN` (default `15m`) and
+  `REFRESH_TOKEN_EXPIRES_IN` (default `7d`) control token lifetimes.
+
+Cookies and CORS (production):
+
+- Set `CLIENT_ORIGIN` and `FRONTEND_URL` to the production frontend origin.
+  The backend accepts credentialed requests only from listed origins.
+- Refresh cookies use `Secure` and `SameSite=None` in production, which works
+  for same-origin and cross-origin (separate Vercel projects) deployments.
+  Behind a TLS-terminating proxy, ensure the proxy forwards the protocol so
+  cookies are marked Secure over HTTPS.
+- Native clients (Windows, Android) send `X-Client-Type: native` and store
+  the refresh token from the response body in platform-protected storage; no
+  cookie changes are required for them.
 
 ## Remaining limitations
 
 - Real Google login/registration is not claimed until a browser OAuth test
   succeeds after the redirect URI is registered.
 - Database integration tests still require a dedicated test database.
+- End-to-end auth lifecycle tests (real browser tab reuse, cookie inspection,
+  native client flows) were not executed against a live deployment; they
+  should be repeated after `CLIENT_ORIGIN`/JWT secrets are configured for
+  the target environment.
 - Calendar, Habits, Goals, Money, Windows, and Android clients are not part of
-  this phase.
+  this phase; the native-client authentication contract (response body
+  refresh token + platform storage) is designed but not yet implemented by a
+  native client.
 - The API is ready for independent clients through versioned REST, Bearer
   authentication, refresh-token rotation, consistent errors, and user-scoped
-  services; production JWT separation and real OAuth testing remain manual.
+  services.
 
 ## Files changed
 
@@ -174,23 +215,33 @@ JWT:
 - `frontend/src/pages/DailyPlanner.jsx`
 - `frontend/src/pages/WeeklyPlanner.jsx`
 - `frontend/src/pages/Tasks.jsx`
-- `frontend/src/lib/api.js`
-- `frontend/src/store/authStore.js`
+- `frontend/src/lib/api.js` — single-flight refresh, 401/session-lost signal,
+  `onUnauthenticated` handler.
+- `frontend/src/store/authStore.js` — in-memory access token only; session
+  restore no longer gated on sessionStorage; localStorage session marker;
+  refresh token dropped from browser state.
+- `frontend/src/App.jsx` — unauthenticated handler clears session and
+  redirects to login.
 - `frontend/src/styles.css`
 
 ### Backend
 
-- `backend/src/controllers/authController.js`
-- `backend/src/services/authService.js`
-- `backend/src/routes/authRoutes.js`
+- `backend/src/controllers/authController.js` — browser vs native refresh-token
+  responses (`X-Client-Type`), `HttpOnly` cookie with `Max-Age`, consistent
+  cookie clear options.
+- `backend/src/services/authService.js` — exported `parseMs`; atomic
+  refresh-token rotation with reuse/theft detection.
+- `backend/src/services/authService.test.js` — updated for atomic rotation.
 - `backend/src/middleware/authMiddleware.js`
 - `backend/src/middleware/authMiddleware.test.js`
-- `backend/src/services/authService.test.js`
+- `backend/src/middleware/requestContextMiddleware.js`
+- `backend/src/middleware/errorHandler.js`
+- `backend/src/config/env.js` — `validateAuthConfig()` for production JWT
+  secrets.
+- `backend/src/server.js` — validates auth config on startup.
 - `backend/src/services/taskService.test.js`
 - `backend/src/services/taskSchema.test.js`
 - `backend/src/services/timezone.test.js`
-- `backend/src/middleware/requestContextMiddleware.js`
-- `backend/src/middleware/errorHandler.js`
 
 ### Shared core
 
@@ -202,4 +253,5 @@ JWT:
 
 - `docs/API.md`
 - `docs/GOOGLE_SETUP.md`
+- `docs/VERCEL.md`
 - `PROJECT_STATE.md`

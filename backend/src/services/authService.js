@@ -50,6 +50,8 @@ function parseMs(value) {
   return n * (multipliers[unit] ?? 0);
 }
 
+export { parseMs };
+
 function signAccessToken(user) {
   return jwt.sign(
     { sub: user._id.toString(), email: user.email },
@@ -175,33 +177,25 @@ export const authService = {
     }
 
     const tokenHash = hashRefreshToken(refreshToken, env.jwtRefreshSecret);
-    const record = await RefreshToken.findOne({ userId, tokenHash });
+    const now = new Date();
+
+    // Atomically revoke the presented token so concurrent refresh requests
+    // cannot both rotate the same refresh token. Exactly one request wins;
+    // every other concurrent request observes an already-revoked token and is
+    // rejected. Presenting an already-revoked token is treated as theft and
+    // revokes all of the user's sessions.
+    const record = await RefreshToken.findOneAndUpdate(
+      { userId, tokenHash, revokedAt: null, expiresAt: { $gte: now } },
+      { revokedAt: now },
+      { new: true }
+    );
 
     if (!record) {
-      const error = new Error("Invalid or expired refresh token");
-      error.statusCode = 401;
-      throw error;
-    }
-
-    // Refresh-token rotation / reuse detection: a previously revoked token
-    // being presented again likely means theft. Revoke all of the user's
-    // sessions and refuse.
-    if (record.revokedAt) {
-      await RefreshToken.updateMany({ userId, revokedAt: null }, { revokedAt: new Date() });
+      await RefreshToken.updateMany({ userId, revokedAt: null }, { revokedAt: now });
       const error = new Error("Invalid refresh token");
       error.statusCode = 401;
       throw error;
     }
-
-    if (record.expiresAt < new Date()) {
-      const error = new Error("Invalid or expired refresh token");
-      error.statusCode = 401;
-      throw error;
-    }
-
-    // Rotate: revoke the old token and issue a new session.
-    record.revokedAt = new Date();
-    await record.save();
 
     const user = await User.findById(userId);
     if (!user || !user.isActive) {
