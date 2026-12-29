@@ -44,6 +44,9 @@ export function setAuthCookies(res, refreshToken) {
 
 function sendTokenResponse(res, statusCode, { user, accessToken, refreshToken }, req) {
   const includeRefreshTokenInBody = isNativeClient(req);
+  if (!includeRefreshTokenInBody) {
+    setAuthCookies(res, refreshToken);
+  }
   res.status(statusCode).json({
     data: {
       user,

@@ -232,6 +232,25 @@ and the result was a completely white page with an unhandled error.
 - `MONGODB_URI` — database connection string
 - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`
 
+## Production incident: refresh cookie not issued after login
+
+**Root cause:** Commit `500c3e7` refactored `sendTokenResponse()` in
+`backend/src/controllers/authController.js` and removed the
+`setAuthCookies(res, refreshToken)` call. The call was never restored in
+the `register`, `login`, or `google` controller methods, so the
+`refreshToken` HttpOnly cookie was never issued for browser clients.
+Only `googleCallback` called `setAuthCookies` directly. Without the
+cookie, `POST /api/v1/auth/refresh` had no token to validate and
+returned HTTP 401, forcing users to log in again after every page
+reload.
+
+**Fix:** Added `setAuthCookies(res, refreshToken)` back into
+`sendTokenResponse()` for browser clients (non-`X-Client-Type: native`).
+Native clients continue to receive the refresh token in the JSON body
+and no cookie is set. Cookie attributes: `HttpOnly`, `Secure` in
+production, `SameSite=None` in production / `Lax` in development,
+`Path=/api/v1/auth`, `Max-Age` from `REFRESH_TOKEN_EXPIRES_IN`.
+
 ## Remaining limitations
 
 - Real Google login/registration is not claimed until a browser OAuth test
