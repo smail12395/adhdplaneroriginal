@@ -1,5 +1,5 @@
-import { useEffect, useCallback } from "react";
-import { BrowserRouter, Routes, Route, Navigate, useNavigate } from "react-router-dom";
+import { useEffect } from "react";
+import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { useAuthStore } from "./store/authStore.js";
 import { setOnUnauthenticated } from "./lib/api.js";
 import { AuthErrorBoundary } from "./components/AuthErrorBoundary.jsx";
@@ -124,7 +124,6 @@ export default function App() {
   const init = useAuthStore((state) => state.init);
   const syncTimezone = useAuthStore((state) => state.syncTimezone);
   const clearSession = useAuthStore((state) => state.clearSession);
-  const navigate = useNavigate();
 
   // Restore any existing session (e.g. HttpOnly refresh cookie) on load.
   useEffect(() => {
@@ -141,9 +140,9 @@ export default function App() {
   useEffect(() => {
     setOnUnauthenticated(() => {
       clearSession();
-      navigate("/login", { replace: true });
+      window.location.href = "/login";
     });
-  }, [clearSession, navigate]);
+  }, [clearSession]);
 
   useEffect(() => {
     const sync = () => {
@@ -161,8 +160,8 @@ export default function App() {
     <BrowserRouter>
       <ResponsiveDesign />
       <ToastHost />
-      <Routes>
-        <AuthErrorBoundary>
+      <AuthErrorBoundary>
+        <Routes>
           <Route path="/login" element={<GuestRoute><Login /></GuestRoute>} />
           <Route path="/register" element={<GuestRoute><Register /></GuestRoute>} />
           <Route path="/profile" element={<PrivateRoute><Profile /></PrivateRoute>} />
@@ -172,8 +171,8 @@ export default function App() {
           <Route path="/planner/daily" element={<PrivateRoute><DailyPlanner /></PrivateRoute>} />
           <Route path="/planner/weekly" element={<PrivateRoute><WeeklyPlanner /></PrivateRoute>} />
           <Route path="/" element={<PrivateRoute><Dashboard /></PrivateRoute>} />
-        </AuthErrorBoundary>
-      </Routes>
+        </Routes>
+      </AuthErrorBoundary>
     </BrowserRouter>
   );
 }
