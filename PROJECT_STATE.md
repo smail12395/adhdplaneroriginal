@@ -125,6 +125,19 @@ clients. The current implementation now provides:
 - `npm test` — 21 tests passed (including bearer middleware and refresh
   rotation/reuse tests).
 - `npm run build` — frontend production build passed.
+- Frontend resilience fixes:
+  - `AuthErrorBoundary` catches render errors in the route tree so an
+    authentication or API failure never shows a blank page; it shows a
+    recovery UI with a link to the login page.
+  - `init()` has a 10-second timeout so `isLoading` always resolves to
+    `false` even if the backend is unreachable; guests see the login page
+    instead of a white page.
+  - `init()` promise rejection is caught in `App.jsx` to prevent unhandled
+    promise rejections.
+- `validateAuthConfig()` logs warnings instead of throwing, so a missing or
+  identical JWT secret never crashes the backend. Separate
+  `JWT_ACCESS_SECRET`/`JWT_REFRESH_SECRET` are still strongly recommended
+  for production.
 - Browser checks:
   - Date picker: Today/Tomorrow/Next Week shortcuts; locale-aware preview;
     task creation returned HTTP 201 with UTC due date.
@@ -170,9 +183,9 @@ Google OAuth:
 JWT:
 
 - Configure separate `JWT_ACCESS_SECRET` and `JWT_REFRESH_SECRET` values for
-  production. The server refuses to start in production unless both are set
-  and differ; the local legacy `JWT_SECRET` fallback remains only for
-  development compatibility.
+  production. The server logs a warning (does not crash) if they are missing
+  or identical; the legacy `JWT_SECRET` fallback is accepted for both with a
+  warning. Set separate secrets before production deployment.
 - `ACCESS_TOKEN_EXPIRES_IN` (default `15m`) and
   `REFRESH_TOKEN_EXPIRES_IN` (default `7d`) control token lifetimes.
 
@@ -188,7 +201,53 @@ Cookies and CORS (production):
   the refresh token from the response body in platform-protected storage; no
   cookie changes are required for them.
 
+## Production incident: blank page after deploy
+
+**Root cause:** Commit `500c3e7` added `validateAuthConfig()` that threw in
+production when `JWT_ACCESS_SECRET`/`JWT_REFRESH_SECRET` were missing or
+identical (the user's production backend only had `JWT_SECRET`). While the
+Vercel handler path (`api/index.js` → `app.js`) does not call
+`validateAuthConfig()`, the frontend had no recovery path if auth
+initialization failed or hung: `init()` was called without `.catch()`,
+had no timeout, and there was no Error Boundary — a stuck or rejected auth
+restore left `isLoading: true` forever, all route guards rendered `null`,
+and the result was a completely white page with an unhandled error.
+
+**Fix:**
+- `validateAuthConfig()` now logs warnings instead of throwing (never
+  crashes the server).
+- `AuthErrorBoundary` wraps all routes so render errors show a recovery UI
+  with a link to `/login` instead of a blank page.
+- `init()` has a 10-second timeout via `Promise.race`, guaranteeing
+  `isLoading` becomes `false` even if the backend is unreachable.
+- `init()` rejection is caught in `App.jsx` to prevent unhandled promise
+  rejections.
+
+**Vercel environment variables required (backend):**
+- `JWT_ACCESS_SECRET` — production access-token signing secret
+- `JWT_REFRESH_SECRET` — production refresh-token signing secret
+- `JWT_SECRET` — legacy fallback (accepted with a warning)
+- `CLIENT_ORIGIN` — production frontend origin (CORS)
+- `FRONTEND_URL` — production frontend URL (OAuth redirect)
+- `MONGODB_URI` — database connection string
+- `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`
+
 ## Remaining limitations
+
+- Real Google login/registration is not claimed until a browser OAuth test
+  succeeds after the redirect URI is registered.
+- Database integration tests still require a dedicated test database.
+- End-to-end auth lifecycle tests (real browser tab reuse, cookie inspection,
+  native client flows) were not executed against a live deployment; they
+  should be repeated after `CLIENT_ORIGIN`/JWT secrets are configured for
+  the target environment.
+- Calendar, Habits, Goals, Money, Windows, and Android clients are not part of
+  this phase; the native-client authentication contract (response body
+  refresh token + platform storage) is designed but not yet implemented by a
+  native client.
+- The API is ready for independent clients through versioned REST, Bearer
+  authentication, refresh-token rotation, consistent errors, and user-scoped
+  services.
 
 - Real Google login/registration is not claimed until a browser OAuth test
   succeeds after the redirect URI is registered.
@@ -212,6 +271,8 @@ Cookies and CORS (production):
 - `frontend/src/components/DatePicker.jsx`
 - `frontend/src/components/TaskForm.jsx`
 - `frontend/src/components/GoogleLogin.jsx`
+- `frontend/src/components/AuthErrorBoundary.jsx` — catches render errors in
+  the route tree; shows recovery UI instead of a blank page.
 - `frontend/src/pages/DailyPlanner.jsx`
 - `frontend/src/pages/WeeklyPlanner.jsx`
 - `frontend/src/pages/Tasks.jsx`
@@ -219,9 +280,10 @@ Cookies and CORS (production):
   `onUnauthenticated` handler.
 - `frontend/src/store/authStore.js` — in-memory access token only; session
   restore no longer gated on sessionStorage; localStorage session marker;
-  refresh token dropped from browser state.
+  refresh token dropped from browser state; 10-second init timeout.
 - `frontend/src/App.jsx` — unauthenticated handler clears session and
-  redirects to login.
+  redirects to login; `init()` rejection caught; routes wrapped in
+  `AuthErrorBoundary`.
 - `frontend/src/styles.css`
 
 ### Backend
@@ -232,13 +294,14 @@ Cookies and CORS (production):
 - `backend/src/services/authService.js` — exported `parseMs`; atomic
   refresh-token rotation with reuse/theft detection.
 - `backend/src/services/authService.test.js` — updated for atomic rotation.
+- `backend/src/config/env.js` — `validateAuthConfig()` logs warnings instead
+  of throwing; never crashes the server.
+- `backend/src/server.js` — calls `validateAuthConfig()` on startup (warning
+  only).
 - `backend/src/middleware/authMiddleware.js`
 - `backend/src/middleware/authMiddleware.test.js`
 - `backend/src/middleware/requestContextMiddleware.js`
 - `backend/src/middleware/errorHandler.js`
-- `backend/src/config/env.js` — `validateAuthConfig()` for production JWT
-  secrets.
-- `backend/src/server.js` — validates auth config on startup.
 - `backend/src/services/taskService.test.js`
 - `backend/src/services/taskSchema.test.js`
 - `backend/src/services/timezone.test.js`

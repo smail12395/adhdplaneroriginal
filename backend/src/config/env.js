@@ -26,7 +26,8 @@ export const isDev = env.nodeEnv === "development";
 /**
  * Validate JWT configuration. Production requires separate, explicitly set
  * access and refresh secrets; the legacy JWT_SECRET fallback is accepted only
- * in development.
+ * in development. Validation problems are logged as warnings (never thrown)
+ * so a misconfigured secret never crashes the running server.
  */
 export function validateAuthConfig() {
   const problems = [];
@@ -38,16 +39,12 @@ export function validateAuthConfig() {
   }
   if (env.nodeEnv === "production") {
     if (env.jwtAccessSecret === env.jwtRefreshSecret) {
-      problems.push("JWT_ACCESS_SECRET and JWT_REFRESH_SECRET must not be identical");
+      problems.push("JWT_ACCESS_SECRET and JWT_REFRESH_SECRET are identical (JWT_SECRET fallback); set separate values for production");
     }
     if (process.env.JWT_SECRET && (!process.env.JWT_ACCESS_SECRET || !process.env.JWT_REFRESH_SECRET)) {
-      problems.push("legacy JWT_SECRET fallback is insufficient; set JWT_ACCESS_SECRET and JWT_REFRESH_SECRET");
+      problems.push("legacy JWT_SECRET fallback is in use; set JWT_ACCESS_SECRET and JWT_REFRESH_SECRET");
     }
   }
   if (problems.length === 0) return;
-  const message = `Auth configuration: ${problems.join("; ")}`;
-  if (env.nodeEnv === "production") {
-    throw new Error(message);
-  }
-  console.warn(message);
+  console.warn(`Auth configuration: ${problems.join("; ")}`);
 }

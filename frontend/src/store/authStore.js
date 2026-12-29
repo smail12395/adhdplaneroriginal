@@ -182,9 +182,14 @@ export const useAuthStore = create((set, get) => ({
     if (initPromise) return initPromise;
 
     set({ isLoading: true });
+
+    const timeoutPromise = new Promise((resolve) => {
+      setTimeout(() => resolve(false), 10_000);
+    });
+
     initPromise = (async () => {
       try {
-        return await get().refresh();
+        return await Promise.race([get().refresh(), timeoutPromise]);
       } finally {
         initPromise = null;
         set({ isLoading: false });

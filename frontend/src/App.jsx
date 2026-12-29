@@ -2,6 +2,7 @@ import { useEffect, useCallback } from "react";
 import { BrowserRouter, Routes, Route, Navigate, useNavigate } from "react-router-dom";
 import { useAuthStore } from "./store/authStore.js";
 import { setOnUnauthenticated } from "./lib/api.js";
+import { AuthErrorBoundary } from "./components/AuthErrorBoundary.jsx";
 import Dashboard from "./pages/Dashboard.jsx";
 import Login from "./pages/Login.jsx";
 import Register from "./pages/Register.jsx";
@@ -127,8 +128,12 @@ export default function App() {
 
   // Restore any existing session (e.g. HttpOnly refresh cookie) on load.
   useEffect(() => {
-    init();
-  }, [init]);
+    void init().catch(() => {
+      // init() always resolves internally, but guard against any unexpected
+      // rejection so it never becomes an unhandled promise rejection.
+      clearSession();
+    });
+  }, [init, clearSession]);
 
   // A protected request that cannot be authenticated (expired/revoked refresh
   // cookie, or refresh endpoint itself failing) clears the local session and
@@ -157,15 +162,17 @@ export default function App() {
       <ResponsiveDesign />
       <ToastHost />
       <Routes>
-        <Route path="/login" element={<GuestRoute><Login /></GuestRoute>} />
-        <Route path="/register" element={<GuestRoute><Register /></GuestRoute>} />
-        <Route path="/profile" element={<PrivateRoute><Profile /></PrivateRoute>} />
-        <Route path="/brain-dump" element={<PrivateRoute><BrainDump /></PrivateRoute>} />
-        <Route path="/focus" element={<PrivateRoute><Focus /></PrivateRoute>} />
-        <Route path="/tasks" element={<PrivateRoute><Tasks /></PrivateRoute>} />
-        <Route path="/planner/daily" element={<PrivateRoute><DailyPlanner /></PrivateRoute>} />
-        <Route path="/planner/weekly" element={<PrivateRoute><WeeklyPlanner /></PrivateRoute>} />
-        <Route path="/" element={<PrivateRoute><Dashboard /></PrivateRoute>} />
+        <AuthErrorBoundary>
+          <Route path="/login" element={<GuestRoute><Login /></GuestRoute>} />
+          <Route path="/register" element={<GuestRoute><Register /></GuestRoute>} />
+          <Route path="/profile" element={<PrivateRoute><Profile /></PrivateRoute>} />
+          <Route path="/brain-dump" element={<PrivateRoute><BrainDump /></PrivateRoute>} />
+          <Route path="/focus" element={<PrivateRoute><Focus /></PrivateRoute>} />
+          <Route path="/tasks" element={<PrivateRoute><Tasks /></PrivateRoute>} />
+          <Route path="/planner/daily" element={<PrivateRoute><DailyPlanner /></PrivateRoute>} />
+          <Route path="/planner/weekly" element={<PrivateRoute><WeeklyPlanner /></PrivateRoute>} />
+          <Route path="/" element={<PrivateRoute><Dashboard /></PrivateRoute>} />
+        </AuthErrorBoundary>
       </Routes>
     </BrowserRouter>
   );
