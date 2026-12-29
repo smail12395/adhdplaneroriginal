@@ -10,7 +10,8 @@ const refreshTokenSchema = new mongoose.Schema(
     },
     tokenHash: { type: String, required: true },
     expiresAt: { type: Date, required: true },
-    revokedAt: { type: Date }
+    revokedAt: { type: Date },
+    sessionOriginAt: { type: Date, required: true }
   },
   { timestamps: true }
 );

@@ -153,9 +153,9 @@ clients. The current implementation now provides:
     localStorage/sessionStorage.
   - Refresh token in HttpOnly cookie only for browsers; `refreshToken`
     absent from JSON responses to browser clients.
-  - Cookie attributes: `HttpOnly`, `Secure` in production,
-    `SameSite=None` in production / `Lax` in development,
-    `Path=/api/v1/auth`, `Max-Age` from `REFRESH_TOKEN_EXPIRES_IN`.
+- Cookie attributes: `HttpOnly`, `Secure` in production,
+  `SameSite=None` in production / `Lax` in development,
+  `Path=/api/v1/auth`, `Max-Age` from `REFRESH_TOKEN_EXPIRES_IN` (default 30 days).
   - Refresh rotation revokes the old token atomically; reused or expired
     refresh tokens are rejected with HTTP 401.
   - Reused refresh token triggers revocation of all user sessions.
@@ -186,8 +186,15 @@ JWT:
   production. The server logs a warning (does not crash) if they are missing
   or identical; the legacy `JWT_SECRET` fallback is accepted for both with a
   warning. Set separate secrets before production deployment.
-- `ACCESS_TOKEN_EXPIRES_IN` (default `15m`) and
-  `REFRESH_TOKEN_EXPIRES_IN` (default `7d`) control token lifetimes.
+- `REFRESH_TOKEN_EXPIRES_IN` (default `30d`) — inactivity limit. The refresh
+  token expires 30 days after issuance. Each rotation creates a new token
+  with a fresh 30-day window, so active users can stay logged in
+  indefinitely as long as they use the app at least once every 30 days.
+- `ABSOLUTE_SESSION_EXPIRES_IN` (default `90d`) — absolute session limit.
+  Regardless of activity, a session cannot exceed 90 days from its origin.
+  This is enforced server-side during refresh-token rotation; expired
+  sessions are rejected with HTTP 401 and all user sessions are revoked.
+- `ACCESS_TOKEN_EXPIRES_IN` (default `15m`) — short-lived access token.
 
 Cookies and CORS (production):
 
@@ -313,8 +320,11 @@ production, `SameSite=None` in production / `Lax` in development,
 - `backend/src/services/authService.js` — exported `parseMs`; atomic
   refresh-token rotation with reuse/theft detection.
 - `backend/src/services/authService.test.js` — updated for atomic rotation.
+- `backend/src/models/RefreshToken.js` — added `sessionOriginAt` field for
+  absolute session lifetime tracking.
 - `backend/src/config/env.js` — `validateAuthConfig()` logs warnings instead
-  of throwing; never crashes the server.
+  of throwing; `REFRESH_TOKEN_EXPIRES_IN` default changed to 30d;
+  added `ABSOLUTE_SESSION_EXPIRES_IN` (default 90d).
 - `backend/src/server.js` — calls `validateAuthConfig()` on startup (warning
   only).
 - `backend/src/middleware/authMiddleware.js`

@@ -14,7 +14,8 @@ export const env = {
   jwtRefreshSecret:
     process.env.JWT_REFRESH_SECRET ?? process.env.JWT_SECRET ?? "",
   accessTokenExpiresIn: process.env.ACCESS_TOKEN_EXPIRES_IN ?? "15m",
-  refreshTokenExpiresIn: process.env.REFRESH_TOKEN_EXPIRES_IN ?? "7d",
+  refreshTokenExpiresIn: process.env.REFRESH_TOKEN_EXPIRES_IN ?? "30d",
+  absoluteSessionExpiresIn: process.env.ABSOLUTE_SESSION_EXPIRES_IN ?? "90d",
   googleClientId: process.env.GOOGLE_CLIENT_ID ?? "",
   googleClientSecret: process.env.GOOGLE_CLIENT_SECRET ?? "",
   googleRedirectUri: process.env.GOOGLE_REDIRECT_URI ?? ""

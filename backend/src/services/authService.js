@@ -69,7 +69,7 @@ function signRefreshToken(user) {
   });
 }
 
-async function createSession(user) {
+async function createSession(user, sessionOriginAt = new Date()) {
   const accessToken = signAccessToken(user);
   const refreshToken = signRefreshToken(user);
   const tokenHash = hashRefreshToken(refreshToken, env.jwtRefreshSecret);
@@ -77,6 +77,7 @@ async function createSession(user) {
   await RefreshToken.create({
     userId: user._id,
     tokenHash,
+    sessionOriginAt,
     expiresAt: new Date(Date.now() + parseMs(env.refreshTokenExpiresIn))
   });
 
@@ -197,6 +198,20 @@ export const authService = {
       throw error;
     }
 
+    // Enforce absolute session limit: the session cannot be extended beyond
+    // ABSOLUTE_SESSION_EXPIRES_IN from its origin, regardless of activity.
+    const absoluteLimitMs = parseMs(env.absoluteSessionExpiresIn);
+    if (
+      absoluteLimitMs > 0 &&
+      record.sessionOriginAt &&
+      now.getTime() - record.sessionOriginAt.getTime() > absoluteLimitMs
+    ) {
+      await RefreshToken.updateMany({ userId, revokedAt: null }, { revokedAt: now });
+      const error = new Error("Session has expired");
+      error.statusCode = 401;
+      throw error;
+    }
+
     const user = await User.findById(userId);
     if (!user || !user.isActive) {
       const error = new Error("Invalid refresh token");
@@ -204,7 +219,7 @@ export const authService = {
       throw error;
     }
 
-    const tokens = await createSession(user);
+    const tokens = await createSession(user, record.sessionOriginAt);
     return { user: user.toJSON(), ...tokens };
   },
 
