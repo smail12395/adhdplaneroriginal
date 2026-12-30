@@ -1,5 +1,5 @@
 import { useNavigate } from "react-router-dom";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import {
   CalendarDays,
   Inbox,
@@ -25,7 +25,15 @@ const navItems = [
 
 export function PageShell({ active, title, children }) {
   const navigate = useNavigate();
-  const [sidebarOpen, setSidebarOpen] = useState(window.innerWidth > 650);
+  const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth > 650);
+
+  useEffect(() => {
+    const onResize = () => {
+      if (window.innerWidth > 650) setSidebarOpen(true);
+    };
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
 
   const toggleSidebar = () => setSidebarOpen((prev) => !prev);
 
@@ -35,38 +43,33 @@ export function PageShell({ active, title, children }) {
         className="sidebar-toggle"
         onClick={toggleSidebar}
         aria-label={sidebarOpen ? "Collapse sidebar" : "Expand sidebar"}
+        style={{ position: "fixed", top: 12, left: 12, zIndex: 1001 }}
       >
         {sidebarOpen ? <X size={16} /> : <Menu size={16} />}
       </button>
       <aside className={`sidebar ${sidebarOpen ? "" : "collapsed"}`}>
         <div className="brand">
           <div className="brand-mark"><Wind size={19} /></div>
-          {sidebarOpen && (
-            <div>
-              <strong>daylight</strong><span>YOUR GENTLE PLANNER</span>
-            </div>
-          )}
+          <div>
+            <strong>daylight</strong><span>YOUR GENTLE PLANNER</span>
+          </div>
         </div>
-        {sidebarOpen && (
-          <>
-            <div className="workspace-label">WORKSPACE</div>
-            <nav className="nav-list">
-              {navItems.map(([label, path, Icon]) => (
-                <button
-                  key={label}
-                  className={`nav-item ${active === label ? "active" : ""}`}
-                  onClick={() => {
-                    navigate(path);
-                    if (window.innerWidth <= 650) setSidebarOpen(false);
-                  }}
-                >
-                  <Icon size={17} strokeWidth={1.8} />
-                  <span>{label}</span>
-                </button>
-              ))}
-            </nav>
-          </>
-        )}
+        <div className="workspace-label">WORKSPACE</div>
+        <nav className="nav-list">
+          {navItems.map(([label, path, Icon]) => (
+            <button
+              key={label}
+              className={`nav-item ${active === label ? "active" : ""}`}
+              onClick={() => {
+                navigate(path);
+                if (window.innerWidth <= 650) setSidebarOpen(false);
+              }}
+            >
+              <Icon size={17} strokeWidth={1.8} />
+              <span>{label}</span>
+            </button>
+          ))}
+        </nav>
       </aside>
       <main className="main-content">
         <header className="topbar">

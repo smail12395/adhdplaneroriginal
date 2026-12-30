@@ -282,29 +282,38 @@ export function calculateOverlapColumns(tasks, timeZone) {
     (a, b) => new Date(a.scheduledStart).getTime() - new Date(b.scheduledStart).getTime()
   );
 
-  const columns = [];
-
+  const columnEnds = [];
   for (const task of sorted) {
     const taskStart = new Date(task.scheduledStart).getTime();
     const taskEnd = new Date(task.scheduledEnd).getTime();
 
     let assignedColumn = -1;
-    for (let c = 0; c < columns.length; c += 1) {
-      const lastInColumn = columns[c];
-      if (taskStart >= lastInColumn.end) {
+    for (let c = 0; c < columnEnds.length; c += 1) {
+      if (taskStart >= columnEnds[c]) {
         assignedColumn = c;
-        columns[c] = { end: taskEnd, task };
+        columnEnds[c] = taskEnd;
         break;
       }
     }
-
     if (assignedColumn === -1) {
-      columns.push({ end: taskEnd, task });
-      assignedColumn = columns.length - 1;
+      assignedColumn = columnEnds.length;
+      columnEnds.push(taskEnd);
     }
-
     task._overlapColumn = assignedColumn;
-    task._overlapTotalColumns = columns.length;
+  }
+
+  for (const task of sorted) {
+    const tStart = new Date(task.scheduledStart).getTime();
+    const tEnd = new Date(task.scheduledEnd).getTime();
+    const group = sorted.filter((other) => {
+      const oStart = new Date(other.scheduledStart).getTime();
+      const oEnd = new Date(other.scheduledEnd).getTime();
+      return oStart < tEnd && tStart < oEnd;
+    });
+    const maxCol = group.reduce((m, t) => Math.max(m, t._overlapColumn ?? 0), 0);
+    const total = group.length > 1 ? maxCol + 1 : 1;
+    task._overlapTotalColumns = total;
+    if (task._overlapColumn >= total) task._overlapColumn = 0;
   }
 
   return sorted;
