@@ -1,6 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { calendarDropTarget, movedSchedule } from "./calendarDrag.js";
+import { calendarDropTarget, movedSchedule, existingTaskSchedules } from "./calendarDrag.js";
+
+test("selected tasks receive consecutive schedules using estimates or defaults", () => {
+  const result = existingTaskSchedules([{ _id: "a", estimatedMinutes: 45 }, { _id: "b" }], "2026-01-15", 540, "UTC");
+  assert.equal(result[0].patch.scheduledStart, "2026-01-15T09:00:00.000Z");
+  assert.equal(result[0].patch.scheduledEnd, result[1].patch.scheduledStart);
+  assert.equal(result[1].patch.scheduledEnd, "2026-01-15T10:15:00.000Z");
+});
 
 const drag = {
   start: "2026-01-15T18:00:00.000Z",

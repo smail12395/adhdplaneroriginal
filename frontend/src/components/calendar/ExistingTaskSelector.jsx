@@ -19,7 +19,7 @@ export function ExistingTaskSelector({
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) { setSelected([]); setSearch(""); setCategoryFilter(""); return; }
     setLoading(true);
     Promise.all([
       api.getTasks({ limit: 200 }),
@@ -184,7 +184,7 @@ export function ExistingTaskSelector({
             type="button"
             className="primary-button"
             disabled={selectedCount === 0}
-            onClick={() => onAdd(selected)}
+            onClick={() => onAdd(selected.map(id => tasks.find(t => t._id === id)).filter(Boolean))}
           >
             Add {selectedCount} task{selectedCount > 1 ? "s" : ""}
           </button>

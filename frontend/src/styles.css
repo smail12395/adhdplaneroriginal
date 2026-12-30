@@ -817,6 +817,14 @@ textarea:focus-visible{
 .confirm-backdrop { z-index: 1000; }
 .today-float { z-index: 50; }
 .calendar-task-card.being-dragged { opacity: .4; }
+.calendar-task-card .resize-handle {
+  opacity: 0;
+  background: var(--accent);
+  transition: opacity .12s;
+}
+.calendar-task-card:hover .resize-handle,
+.calendar-task-card .resize-handle:hover { opacity: .65; }
+.calendar-task-card .resize-handle span { display: none; }
 .calendar-task-card, .month-task { touch-action: none; }
 .calendar-drag-preview {
   position: fixed; z-index: 900; pointer-events: none; width: 180px;

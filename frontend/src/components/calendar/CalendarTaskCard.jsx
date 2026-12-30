@@ -126,6 +126,9 @@ export function CalendarTaskCard({
     };
 
     const onUp = (ev) => {
+      const suppressClick = e => { e.preventDefault(); e.stopImmediatePropagation(); };
+      window.addEventListener("click", suppressClick, true);
+      setTimeout(() => window.removeEventListener("click", suppressClick, true), 250);
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       setResizing(false);
@@ -300,10 +303,10 @@ export function CalendarTaskCard({
         className="resize-handle resize-handle-bottom"
         style={{
           position: "absolute",
-          right: 4,
-          bottom: 2,
-          width: 10,
-          height: 10,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          height: 6,
           cursor: "ns-resize",
           display: "flex",
           alignItems: "center",
@@ -320,10 +323,10 @@ export function CalendarTaskCard({
         className="resize-handle resize-handle-top"
         style={{
           position: "absolute",
-          left: 4,
-          top: 2,
-          width: 10,
-          height: 10,
+          left: 0,
+          right: 0,
+          top: 0,
+          height: 6,
           cursor: "ns-resize",
           display: "flex",
           alignItems: "center",

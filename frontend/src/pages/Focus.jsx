@@ -41,7 +41,8 @@ export default function Focus() {
     const id = params.get("task");
     let active = true;
     if (id) api.getTask(id).then(r => {
-      if (active) setSession(s => s.startedAt ? s : { ...s, taskId: r.data._id, taskTitle: r.data.title });
+      if (active) setSession(s => s.startedAt ? s : { ...s, taskId: r.data._id, taskTitle: r.data.title,
+        minutes: r.data.estimatedMinutes || 25, elapsedMs: 0 });
     }).catch(e => { if (active) setError(e.message); });
     return () => { active = false; };
   }, [params]);
@@ -163,7 +164,9 @@ export default function Focus() {
         <div className="focus-suggestions">
           {suggestions.map(task => <div className="focus-suggestion task-painted" style={taskPaintStyle(task)} key={task._id}>
             <div><strong>{task.title}</strong><small>{task.energyRequired || "medium"} energy · {task.estimatedMinutes || "Flexible"} min</small></div>
-            <button className="text-button" disabled={started} onClick={() => setSession(s => ({ ...s, taskId: task._id, taskTitle: task.title }))}>Select</button>
+            <button className="text-button" disabled={started} onClick={() => setSession(s => ({
+              ...s, taskId: task._id, taskTitle: task.title, minutes: task.estimatedMinutes || 25, elapsedMs: 0
+            }))}>Select</button>
           </div>)}
           {!suggestions.length && <div className="empty-state">Add a task to get suggestions here.</div>}
         </div>

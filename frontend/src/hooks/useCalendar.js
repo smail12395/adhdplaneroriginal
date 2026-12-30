@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect, useMemo, useRef } from "react";
-import { calendarDropTarget, movedSchedule } from "../lib/calendarDrag.js";
+import { calendarDropTarget, movedSchedule, existingTaskSchedules } from "../lib/calendarDrag.js";
 import {
   addDays,
   dayRange,
@@ -387,51 +387,29 @@ export function useCalendar({ user, view = DEFAULT_VIEW, initialDate }) {
     setOpenSelector(false);
   }
 
-  async function addExistingTasks(taskIds) {
-    if (!selectorTarget || !taskIds.length) return;
-    const start = utcForLocal(
-      selectorTarget.dateKey,
-      0,
-      0,
-      timeZone
-    );
-    const dueStart = startOfDayUtc(selectorTarget.dateKey, timeZone);
-    const previous = new Map(tasks.map((t) => [t._id, { ...t }]));
-    const updates = taskIds
-      .map((id) => {
-        const task = tasks.find((t) => t._id === id);
-        if (!task) return null;
-        if (task.scheduledStart && task.scheduledEnd) return null;
-        const end = new Date(start.getTime() + 60 * 60_000);
-        return {
-          id,
-          patch: {
-            scheduledStart: start.toISOString(),
-            scheduledEnd: end.toISOString(),
-            dueDate: dueStart.toISOString()
-          }
-        };
-      })
-      .filter(Boolean);
-
-    for (const u of updates) {
-      setTasks((current) =>
-        current.map((t) => (t._id === u.id ? { ...t, ...u.patch } : t))
-      );
-    }
-
-    try {
-      await Promise.all(updates.map((u) => api.rescheduleTask(u.id, u.patch)));
-      notify("Existing tasks added.");
+  async function addExistingTasks(selectedTasks) {
+    if (!selectorTarget || !selectedTasks.length) return;
+    const dateKey = selectorTarget.dateKey;
+    const dueDate = startOfDayUtc(dateKey, timeZone).toISOString();
+    const updates = existingTaskSchedules(selectedTasks, dateKey, selectorTarget.minutes || DEFAULT_START_HOUR * 60, timeZone)
+      .map(u => ({ ...u, patch: { ...u.patch, dueDate } }));
+    if (!updates.length) return;
+    const results = await Promise.allSettled(updates.map(u => api.rescheduleTask(u.task._id, u.patch)));
+    const succeeded = updates.filter((_, i) => results[i].status === "fulfilled");
+    const failed = updates.length - succeeded.length;
+    if (succeeded.length) setTasks(current => {
+      const ids = new Set(succeeded.map(u => u.task._id));
+      return [...current.filter(t => !ids.has(t._id)), ...succeeded.map(u => ({ ...u.task, ...u.patch }))];
+    });
+    if (failed) {
+      setError(`${failed} task(s) could not be scheduled. Please retry.`);
       closeSelector();
-      await load();
-    } catch (err) {
-      for (const u of updates) {
-        const p = previous.get(u.id);
-        if (p) setTasks((current) => current.map((t) => (t._id === u.id ? p : t)));
-      }
-      setError(err.message || "Failed to add tasks.");
+      await load(true);
+      return;
     }
+    notify("Existing tasks added.");
+    closeSelector();
+    await load(true);
   }
 
   return {
