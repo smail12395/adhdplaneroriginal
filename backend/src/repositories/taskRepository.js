@@ -31,11 +31,16 @@ export const taskRepository = {
       if (dueDateTo) query.dueDate.$lt = dueDateTo;
     }
     if (scheduledFrom || scheduledTo) {
-      query.scheduledStart = {};
-      if (scheduledFrom) query.scheduledStart.$gte = scheduledFrom;
-      if (scheduledTo) query.scheduledStart.$lt = scheduledTo;
+      const from = scheduledFrom || new Date(0);
+      const to = scheduledTo || new Date();
+      const orConditions = [
+        { scheduledStart: { $gte: from, $lt: to } },
+        { scheduledStart: { $lt: from }, scheduledEnd: { $gt: from } }
+      ];
+      if (query.$or) query.$or.push(...orConditions);
+      else query.$or = orConditions;
     }
-    const safeLimit = Math.min(Math.max(limit, 1), 100);
+    const safeLimit = Math.min(Math.max(limit, 1), 500);
     const safePage = Math.max(page, 1);
     const sortOrder =
       sort === "dueDate" ? { dueDate: 1, updatedAt: -1 } :
@@ -75,9 +80,14 @@ export const taskRepository = {
       if (dueDateTo) query.dueDate.$lt = dueDateTo;
     }
     if (scheduledFrom || scheduledTo) {
-      query.scheduledStart = {};
-      if (scheduledFrom) query.scheduledStart.$gte = scheduledFrom;
-      if (scheduledTo) query.scheduledStart.$lt = scheduledTo;
+      const from = scheduledFrom || new Date(0);
+      const to = scheduledTo || new Date();
+      const orConditions = [
+        { scheduledStart: { $gte: from, $lt: to } },
+        { scheduledStart: { $lt: from }, scheduledEnd: { $gt: from } }
+      ];
+      if (query.$or) query.$or.push(...orConditions);
+      else query.$or = orConditions;
     }
     return Task.countDocuments(query);
   },
@@ -161,9 +171,18 @@ export const taskRepository = {
   },
 
   async listCategories(userId) {
-    return Task.distinct("category", {
-      userId,
-      category: { $nin: [null, ""] }
-    });
+    try {
+      const categories = await Task.distinct("category", {
+        userId,
+        category: { $nin: [null, ""] }
+      });
+      return Array.isArray(categories) ? categories : [];
+    } catch (err) {
+      console.error("[taskRepository.listCategories]", {
+        message: err.message,
+        userId
+      });
+      return [];
+    }
   }
 };

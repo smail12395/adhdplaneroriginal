@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Search, Slash, List, ChevronRight } from "lucide-react";
+import { Search, Slash, List, ChevronRight, X } from "lucide-react";
 import { api } from "../../lib/api.js";
 import { notify } from "../../lib/toast.js";
 

@@ -26,6 +26,8 @@ export const taskService = {
       search: data.search ? escapeRegex(data.search) : undefined,
       dueDateFrom: data.dueFrom ? new Date(data.dueFrom) : undefined,
       dueDateTo: data.dueTo ? new Date(data.dueTo) : undefined,
+      scheduledFrom: data.scheduledFrom ? new Date(data.scheduledFrom) : undefined,
+      scheduledTo: data.scheduledTo ? new Date(data.scheduledTo) : undefined,
       parentTaskId: data.parentTaskId,
       sort: data.sort
     });
@@ -45,6 +47,8 @@ export const taskService = {
       search: data.search ? escapeRegex(data.search) : undefined,
       dueDateFrom: data.dueFrom ? new Date(data.dueFrom) : undefined,
       dueDateTo: data.dueTo ? new Date(data.dueTo) : undefined,
+      scheduledFrom: data.scheduledFrom ? new Date(data.scheduledFrom) : undefined,
+      scheduledTo: data.scheduledTo ? new Date(data.scheduledTo) : undefined,
       parentTaskId: data.parentTaskId,
       sort: data.sort
     };
