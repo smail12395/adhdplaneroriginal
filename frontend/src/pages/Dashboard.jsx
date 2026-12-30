@@ -1,3 +1,4 @@
+import { PageShell } from "../components/PageShell.jsx";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -9,22 +10,10 @@ import { rankTasks } from "@adhd-planner/core";
 import { api } from "../lib/api.js";
 import { GettingStarted } from "../components/GettingStarted.jsx";
 
-const navItems = [
-  ["Overview", LayoutDashboard],
-  ["Brain Dump", Inbox],
-  ["Focus", Timer],
-  ["Tasks", ListTodo],
-  ["Calendar", CalendarDays],
-  ["Daily Planner", CalendarDays],
-  ["Weekly Planner", CalendarDays],
-  ["Profile", UserRound]
-];
-
 export default function Dashboard() {
   const navigate = useNavigate();
   const [tasks, setTasks] = useState([]);
   const [connected, setConnected] = useState(false);
-  const [activeNav, setActiveNav] = useState("Overview");
   const [energy, setEnergy] = useState("medium");
   const [minutes, setMinutes] = useState(30);
   const [newTask, setNewTask] = useState("");
@@ -102,75 +91,7 @@ export default function Dashboard() {
   }
 
   return (
-    <div className="app-shell">
-      <aside className="sidebar">
-        <div className="brand">
-          <div className="brand-mark"><Wind size={19} /></div>
-          <div><strong>daylight</strong><span>YOUR GENTLE PLANNER</span></div>
-        </div>
-
-        <div className="workspace-label">WORKSPACE</div>
-        <nav className="nav-list">
-          {navItems.map(([label, Icon]) => (
-            <button
-              className={`nav-item ${activeNav === label ? "active" : ""}`}
-              key={label}
-              onClick={() => {
-                const routes = {
-                  "Brain Dump": "/brain-dump",
-                  Focus: "/focus",
-                  Tasks: "/tasks",
-                  Calendar: "/calendar",
-                  "Daily Planner": "/planner/daily",
-                  "Weekly Planner": "/planner/weekly",
-                  Profile: "/profile"
-                };
-                if (routes[label]) {
-                  navigate(routes[label]);
-                } else {
-                  setActiveNav(label);
-                }
-              }}
-            >
-              <Icon size={17} strokeWidth={1.8} />
-              <span>{label}</span>
-              {label === "Tasks" && <small>{tasks.length}</small>}
-            </button>
-          ))}
-        </nav>
-
-        <div className="sidebar-bottom">
-          <div className="sidebar-tip">
-            <Sparkles size={17} />
-            <strong>Small steps count.</strong>
-            <p>You don't have to do everything today. Just start somewhere.</p>
-          </div>
-          <div
-            className="profile"
-            onClick={() => navigate("/profile")}
-            role="button"
-            tabIndex={0}
-          >
-            <div className="avatar">Y</div>
-            <div><strong>Your space</strong><span>Personal planner</span></div>
-            <span className="more">···</span>
-          </div>
-        </div>
-      </aside>
-
-      <main className="main-content">
-        <header className="topbar">
-          <div className="breadcrumb">Workspace <span>/</span> {activeNav}</div>
-          <div className="top-actions">
-            <div className={`connection ${connected ? "online" : ""}`}>
-              <span /> {connected ? "Synced" : "Not synced"}
-            </div>
-            <button className="icon-button" aria-label="Search tasks" onClick={() => navigate("/tasks")}><ListTodo size={18} /></button>
-            <div className="avatar small-avatar">Y</div>
-          </div>
-        </header>
-
-        <div className="page-wrap">
+    <PageShell title="Overview" headerActions={<><div className={`connection ${connected ? "online" : ""}`}><span /> {connected ? "Synced" : "Not synced"}</div><button className="icon-button" aria-label="Search tasks" onClick={() => navigate("/tasks")}><ListTodo size={18} /></button></>}>
           <section className="welcome-row">
             <div>
               <div className="eyebrow">YOUR SPACE TO RESET & BEGIN</div>
@@ -205,7 +126,7 @@ export default function Dashboard() {
             <div className="stat-card">
               <div className="stat-icon peach"><Clock3 size={18}/></div>
               <span>FOCUS TIME</span>
-              <button className="focus-launch" onClick={() => navigate("/focus")}>Start <small>focus →</small></button>
+              <button className="focus-launch" onClick={() => navigate("/focus")}>Start <small>focus â†’</small></button>
               <p>A gentle place to begin</p>
             </div>
           </section>
@@ -233,14 +154,14 @@ export default function Dashboard() {
                     </button>
                     <div className="task-copy">
                       <strong>{task.title}</strong>
-                      <span>{task.estimatedMinutes ?? 25} min · {task.energyRequired ?? "medium"} energy</span>
+                      <span>{task.estimatedMinutes ?? 25} min Â· {task.energyRequired ?? "medium"} energy</span>
                     </div>
                     <span className={`priority ${task.priority}`}>{task.priority}</span>
                   </div>
                 ))}
                 {tasks.length === 0 && <div className="empty-state">Your list is clear. Add a small task when you're ready.</div>}
               </div>
-              <button className="view-all" onClick={() => navigate("/tasks")}>View all tasks <span>→</span></button>
+              <button className="view-all" onClick={() => navigate("/tasks")}>View all tasks <span>â†’</span></button>
             </div>
 
             <div className="panel rescue-panel">
@@ -261,7 +182,7 @@ export default function Dashboard() {
                 {suggestions.length ? suggestions.map((task, index) => (
                   <div className="suggestion" key={task._id}>
                     <span className="suggestion-number">0{index + 1}</span>
-                    <div><strong>{task.title}</strong><small>{task.estimatedMinutes ?? "Flexible"} min · {task.energyRequired ?? "medium"} energy</small></div>
+                    <div><strong>{task.title}</strong><small>{task.estimatedMinutes ?? "Flexible"} min Â· {task.energyRequired ?? "medium"} energy</small></div>
                     <button className="text-button" onClick={() => navigate(`/focus?task=${task._id}`)}>Focus</button>
                   </div>
                 )) : <div className="empty-state">No open tasks. Enjoy the breathing room.</div>}
@@ -275,8 +196,6 @@ export default function Dashboard() {
             <div><strong>It's okay to begin again.</strong><p>Your planner is here to support you, not give you another thing to keep up with.</p></div>
             <span>ONE DAY AT A TIME</span>
           </section>
-        </div>
-      </main>
-    </div>
+    </PageShell>
   );
 }

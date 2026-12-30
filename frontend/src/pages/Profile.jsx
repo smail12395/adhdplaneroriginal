@@ -1,3 +1,4 @@
+import { PageShell } from "../components/PageShell.jsx";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -206,48 +207,11 @@ export default function Profile() {
   }
 
   if (loading) {
-    return <div className="profile-loading">Loading profile…</div>;
+    return <div className="profile-loading">Loading profileâ€¦</div>;
   }
 
   return (
-    <div className="app-shell">
-      <aside className="sidebar">
-        <div className="brand">
-          <div className="brand-mark"><Wind size={19} /></div>
-          <div><strong>daylight</strong><span>YOUR GENTLE PLANNER</span></div>
-        </div>
-        <div className="workspace-label">WORKSPACE</div>
-        <nav className="nav-list">
-          <button className="nav-item" onClick={() => navigate("/")}>
-            <Settings size={17} /> <span>Overview</span>
-          </button>
-          <button className="nav-item" onClick={() => navigate("/brain-dump")}>
-            <Inbox size={17} /> <span>Brain Dump</span>
-          </button>
-          <button className="nav-item" onClick={() => navigate("/tasks")}>
-            <ListTodo size={17} /> <span>Tasks</span>
-          </button>
-          <button className="nav-item" onClick={() => navigate("/planner/daily")}>
-            <CalendarDays size={17} /> <span>Daily Planner</span>
-          </button>
-          <button className="nav-item" onClick={() => navigate("/planner/weekly")}>
-            <CalendarDays size={17} /> <span>Weekly Planner</span>
-          </button>
-          <button className="nav-item active">
-            <UserRound size={17} /> <span>Profile</span>
-          </button>
-        </nav>
-      </aside>
-
-      <main className="main-content profile-main">
-        <header className="topbar">
-          <div className="breadcrumb">Workspace <span>/</span> Profile</div>
-          <button className="text-button" onClick={logout}>
-            <LogOut size={16} /> Logout
-          </button>
-        </header>
-
-        <div className="page-wrap profile-wrap">
+    <PageShell title="Profile" headerActions={<button className="text-button" onClick={logout}><LogOut size={16} /> Logout</button>}>
           <section className="profile-heading">
             <div>
               <div className="eyebrow">YOUR ACCOUNT & PREFERENCES</div>
@@ -275,7 +239,7 @@ export default function Profile() {
               <input className="input" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
               <label className="field-label">EMAIL</label>
               <input className="input" value={user?.email || ""} disabled />
-              <small>Created {user?.createdAt ? new Date(user.createdAt).toLocaleDateString() : "—"}</small>
+              <small>Created {user?.createdAt ? new Date(user.createdAt).toLocaleDateString() : "â€”"}</small>
               <div className="provider-status">
                 <span>Google account</span>
                 <strong>{user?.authProviders?.includes("google") ? "Connected" : "Not connected"}</strong>
@@ -365,7 +329,7 @@ export default function Profile() {
 
             <div className="profile-save-row">
               <button className="primary-button" type="submit" disabled={saving}>
-                {saving ? "Saving…" : "Save profile"}
+                {saving ? "Savingâ€¦" : "Save profile"}
               </button>
             </div>
           </form>
@@ -399,8 +363,6 @@ export default function Profile() {
               </div>
             </div>
           )}
-        </div>
-      </main>
-    </div>
+    </PageShell>
   );
 }

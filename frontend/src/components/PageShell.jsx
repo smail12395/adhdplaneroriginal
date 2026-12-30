@@ -1,117 +1,116 @@
-import { useNavigate } from "react-router-dom";
-import { useState, useEffect } from "react";
-import {
-  CalendarDays,
-  Inbox,
-  LayoutDashboard,
-  ListTodo,
-  Menu,
-  Timer,
-  UserRound,
-  Wind,
-  X
-} from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { NavLink, useLocation } from "react-router-dom";
+import { CalendarDays, Inbox, LayoutDashboard, ListTodo, Timer, UserRound, Wind, Menu, X, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import "./navigation.css";
 
-const navItems = [
-  ["Overview", "/", LayoutDashboard],
-  ["Brain Dump", "/brain-dump", Inbox],
-  ["Focus", "/focus", Timer],
-  ["Tasks", "/tasks", ListTodo],
-  ["Calendar", "/calendar", CalendarDays],
-  ["Daily Planner", "/planner/daily", CalendarDays],
-  ["Weekly Planner", "/planner/weekly", CalendarDays],
-  ["Profile", "/profile", UserRound]
+const destinations = [
+  ["/", "Overview", LayoutDashboard],
+  ["/brain-dump", "Brain Dump", Inbox],
+  ["/focus", "Focus", Timer],
+  ["/tasks", "Tasks", ListTodo],
+  ["/calendar", "Calendar", CalendarDays],
+  ["/planner/daily", "Daily Planner", CalendarDays],
+  ["/planner/weekly", "Weekly Planner", CalendarDays],
+  ["/profile", "Profile", UserRound]
 ];
 
-export function PageShell({ active, title, children }) {
-  const navigate = useNavigate();
-  const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth > 650);
+function Brand({ compact = false }) {
+  return <div className="workspace-brand">
+    <span className="workspace-mark"><Wind size={22} aria-hidden="true" /></span>
+    {!compact && <span className="workspace-brand-copy"><strong>daylight</strong><small>YOUR GENTLE PLANNER</small></span>}
+  </div>;
+}
+
+export function PageShell({ title, children, headerActions }) {
+  const location = useLocation();
+  const [mobile, setMobile] = useState(() => window.matchMedia("(max-width: 767px)").matches);
+  const [compact, setCompact] = useState(() => {
+    try {
+      const saved = localStorage.getItem("workspace-nav-compact");
+      return saved === null ? window.matchMedia("(max-width: 1023px)").matches : saved === "true";
+    } catch { return false; }
+  });
+  const [drawer, setDrawer] = useState(false);
+  const menuRef = useRef(null);
+  const closeRef = useRef(null);
+  const drawerRef = useRef(null);
 
   useEffect(() => {
-    const onResize = () => {
-      const desktop = window.innerWidth > 650;
-      if (desktop) document.body.style.overflow = "";
-      setSidebarOpen(desktop);
-    };
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
+    const query = window.matchMedia("(max-width: 767px)");
+    const change = () => { setMobile(query.matches); setDrawer(false); };
+    query.addEventListener("change", change);
+    return () => query.removeEventListener("change", change);
   }, []);
-
+  useEffect(() => { setDrawer(false); }, [location.key]);
   useEffect(() => {
-    if (window.innerWidth > 650 || !sidebarOpen) return undefined;
+    if (!mobile || !drawer) return;
+    const previous = document.body.style.overflow;
     document.body.style.overflow = "hidden";
+    closeRef.current?.focus();
+    function keydown(e) {
+      if (e.key === "Escape") { e.preventDefault(); setDrawer(false); }
+      if (e.key === "Tab") {
+        const items = [...(drawerRef.current?.querySelectorAll("button, a[href]") || [])];
+        if (!items.length) return;
+        if (e.shiftKey && document.activeElement === items[0]) { e.preventDefault(); items.at(-1).focus(); }
+        else if (!e.shiftKey && document.activeElement === items.at(-1)) { e.preventDefault(); items[0].focus(); }
+      }
+    }
+    document.addEventListener("keydown", keydown);
     return () => {
-      document.body.style.overflow = "";
+      document.body.style.overflow = previous;
+      document.removeEventListener("keydown", keydown);
+      menuRef.current?.focus();
     };
-  }, [sidebarOpen]);
+  }, [mobile, drawer]);
 
-  useEffect(() => {
-    const onKey = (event) => {
-      if (event.key === "Escape") setSidebarOpen(false);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  function toggleCompact() {
+    setCompact(value => {
+      try { localStorage.setItem("workspace-nav-compact", String(!value)); } catch { /* storage unavailable */ }
+      return !value;
+    });
+  }
+  const collapsed = !mobile && compact;
+  const nav = <nav className="workspace-links" aria-label="Workspace">
+    {destinations.map(([path, label, Icon]) =>
+      <NavLink key={path} to={path} end={path === "/"} className={({isActive}) => `workspace-link${isActive ? " current" : ""}`}
+        aria-label={label} title={collapsed ? label : undefined} onClick={() => setDrawer(false)}>
+        <Icon size={20} strokeWidth={1.8} aria-hidden="true" />
+        {!collapsed && <span>{label}</span>}
+        {collapsed && <span className="workspace-tooltip" aria-hidden="true">{label}</span>}
+      </NavLink>)}
+  </nav>;
 
-  const toggleSidebar = () => setSidebarOpen((prev) => !prev);
-
-  return (
-    <div className={`app-shell ${sidebarOpen ? "sidebar-open" : "sidebar-closed"}`}>
-      <aside className={`sidebar ${sidebarOpen ? "open" : "closed"}`}>
-        <div className="sidebar-header">
-          <div className="brand">
-            <div className="brand-mark"><Wind size={19} /></div>
-            <div>
-              <strong>daylight</strong><span>YOUR GENTLE PLANNER</span>
-            </div>
-          </div>
-          <button
-            className="sidebar-close"
-            onClick={() => setSidebarOpen(false)}
-            aria-label="Close navigation"
-          >
-            <X size={20} />
-          </button>
+  return <div className={`app-shell workspace-layout${collapsed ? " nav-compact" : ""}`}>
+    {!mobile && <aside className="workspace-sidebar">
+      <div className="workspace-sidebar-head">
+        <Brand compact={collapsed} />
+        <button className="workspace-toggle" onClick={toggleCompact} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} aria-expanded={!collapsed}>
+          {collapsed ? <PanelLeftOpen size={19} /> : <PanelLeftClose size={19} />}
+        </button>
+      </div>
+      {!collapsed && <div className="workspace-caption">WORKSPACE</div>}
+      {nav}
+    </aside>}
+    {mobile && drawer && <div className="workspace-overlay" onClick={() => setDrawer(false)}>
+      <aside ref={drawerRef} className="workspace-drawer" role="dialog" aria-modal="true" aria-label="Navigation" onClick={e => e.stopPropagation()}>
+        <div className="workspace-drawer-head"><Brand />
+          <button ref={closeRef} className="workspace-toggle" onClick={() => setDrawer(false)} aria-label="Close navigation"><X size={22} /></button>
         </div>
-        <div className="workspace-label">WORKSPACE</div>
-        <nav className="nav-list">
-          {navItems.map(([label, path, Icon]) => (
-            <button
-              key={label}
-              className={`nav-item ${active === label ? "active" : ""}`}
-              onClick={() => {
-                navigate(path);
-                if (window.innerWidth <= 650) setSidebarOpen(false);
-              }}
-            >
-              <Icon size={17} strokeWidth={1.8} />
-              <span>{label}</span>
-            </button>
-          ))}
-        </nav>
+        <div className="workspace-caption">WORKSPACE</div>
+        {nav}
       </aside>
-      {sidebarOpen && window.innerWidth <= 650 && (
-        <div className="sidebar-backdrop" onClick={() => setSidebarOpen(false)} />
-      )}
-      <main
-        className="main-content"
-        aria-hidden={window.innerWidth <= 650 && sidebarOpen || undefined}
-      >
-        <header className="topbar">
-          <button
-            className="sidebar-toggle"
-            onClick={toggleSidebar}
-            aria-label={sidebarOpen ? "Collapse navigation" : "Expand navigation"}
-          >
-            {sidebarOpen ? <X size={18} /> : <Menu size={18} />}
-          </button>
-          <div className="topbar-center">
-            <div className="breadcrumb">Workspace <span>/</span> {title}</div>
-          </div>
-          <div style={{ width: 40, flexShrink: 0 }} />
-        </header>
-        <div className="page-wrap">{children}</div>
-      </main>
-    </div>
-  );
+    </div>}
+    <main className="main-content workspace-main" inert={mobile && drawer ? "" : undefined}>
+      <header className="workspace-topbar">
+        {mobile && <>
+          <button ref={menuRef} className="workspace-toggle" onClick={() => setDrawer(true)} aria-label="Open navigation" aria-expanded={drawer}><Menu size={22} /></button>
+          <Brand />
+        </>}
+        <div className="workspace-breadcrumb"><span>Workspace / </span>{title}</div>
+        {headerActions && <div className="workspace-actions">{headerActions}</div>}
+      </header>
+      <div className="page-wrap">{children}</div>
+    </main>
+  </div>;
 }

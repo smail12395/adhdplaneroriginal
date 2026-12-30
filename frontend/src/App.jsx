@@ -23,7 +23,6 @@ function ResponsiveDesign() {
         min-width: 0;
       }
       .page-wrap { width: 100%; box-sizing: border-box; }
-      .sidebar { overflow-y: auto; }
       .nav-item { transition: background .18s ease, color .18s ease; }
       .panel, .stat-card { overflow-wrap: anywhere; }
       .panel-heading, .planning-toolbar, .minutes-heading {
@@ -51,8 +50,6 @@ function ResponsiveDesign() {
         .page-wrap { max-width: 1500px; }
       }
       @media (min-width: 651px) and (max-width: 1100px) {
-        .app-shell { grid-template-columns: 190px minmax(0, 1fr); }
-        .sidebar { padding-left: 12px; padding-right: 12px; }
         .page-wrap { padding-left: 24px; padding-right: 24px; }
         .panel { padding: 18px; }
         .stat-card { padding: 15px; }
