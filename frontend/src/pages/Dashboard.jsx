@@ -14,6 +14,7 @@ const navItems = [
   ["Brain Dump", Inbox],
   ["Focus", Timer],
   ["Tasks", ListTodo],
+  ["Calendar", CalendarDays],
   ["Daily Planner", CalendarDays],
   ["Weekly Planner", CalendarDays],
   ["Profile", UserRound]
@@ -119,6 +120,7 @@ export default function Dashboard() {
                   "Brain Dump": "/brain-dump",
                   Focus: "/focus",
                   Tasks: "/tasks",
+                  Calendar: "/calendar",
                   "Daily Planner": "/planner/daily",
                   "Weekly Planner": "/planner/weekly",
                   Profile: "/profile"

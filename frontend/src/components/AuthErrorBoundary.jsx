@@ -1,9 +1,11 @@
 import { Component } from "react";
 
 /**
- * Error Boundary that catches rendering errors anywhere in the auth-protected
- * tree so an authentication or API failure never produces a completely blank
- * page. On error it shows a recovery UI with a link to the login page.
+ * Error Boundary that catches unexpected rendering errors in the app tree.
+ * Ordinary JavaScript/runtime errors are shown as application errors, not
+ * authentication failures. Authentication/session failures are handled
+ * separately by the api unauthenticated handler (401/expired refresh token)
+ * which clears the session and redirects to login.
  */
 export class AuthErrorBoundary extends Component {
   state = { hasError: false, error: null };
@@ -28,11 +30,12 @@ export class AuthErrorBoundary extends Component {
         >
           <h2>Something went wrong</h2>
           <p>
-            Your session could not be restored. Please sign in again.
+            An unexpected error occurred while rendering this page. Please try
+            refreshing the page.
           </p>
           <button
             onClick={() => {
-              window.location.href = "/login";
+              window.location.reload();
             }}
             style={{
               padding: "8px 16px",
@@ -40,7 +43,7 @@ export class AuthErrorBoundary extends Component {
               cursor: "pointer",
             }}
           >
-            Go to login
+            Refresh page
           </button>
         </div>
       );
