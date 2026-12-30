@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Battery, Clock3, Pause, Play, RotateCcw, Sparkles } from "lucide-react";
 import { PageShell } from "../components/PageShell.jsx";
+import { taskPaintStyle } from "../lib/taskPaint.js";
 import { api } from "../lib/api.js";
 import { useAuthStore } from "../store/authStore.js";
 
@@ -160,7 +161,7 @@ export default function Focus() {
           {[5, 15, 30, 45, 60, 90].map(n => <option key={n} value={n}>{n} minutes</option>)}
         </select>
         <div className="focus-suggestions">
-          {suggestions.map(task => <div className="focus-suggestion" key={task._id}>
+          {suggestions.map(task => <div className="focus-suggestion task-painted" style={taskPaintStyle(task)} key={task._id}>
             <div><strong>{task.title}</strong><small>{task.energyRequired || "medium"} energy · {task.estimatedMinutes || "Flexible"} min</small></div>
             <button className="text-button" disabled={started} onClick={() => setSession(s => ({ ...s, taskId: task._id, taskTitle: task.title }))}>Select</button>
           </div>)}

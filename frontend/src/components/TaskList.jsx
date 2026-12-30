@@ -1,4 +1,5 @@
 import { CheckCircle2, Circle, Pencil, Trash2 } from "lucide-react";
+import { taskPaintStyle } from "../lib/taskPaint.js";
 
 export function TaskList({ tasks, onToggle, onEdit, onDelete, onStageChange, empty = "No tasks yet." }) {
   if (!tasks.length) return <div className="empty-state">{empty}</div>;
@@ -6,7 +7,8 @@ export function TaskList({ tasks, onToggle, onEdit, onDelete, onStageChange, emp
   return (
     <div className="task-list">
       {tasks.map((task) => (
-        <div className={`task-row ${task.status === "completed" ? "is-complete" : ""}`} key={task._id}>
+        <div className={`task-row task-painted ${task.status === "completed" ? "is-complete" : ""}`}
+          style={taskPaintStyle(task)} key={task._id}>
           <button className="check-button" onClick={() => onToggle(task)} aria-label="Toggle task">
             {task.status === "completed" ? <CheckCircle2 size={19} /> : <Circle size={19} />}
           </button>

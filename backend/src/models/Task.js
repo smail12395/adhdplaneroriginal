@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { randomTaskColor, TASK_COLOR_PATTERN } from "@adhd-planner/core";
 
 const recurrenceSchema = new mongoose.Schema(
   {
@@ -18,6 +19,7 @@ const taskSchema = new mongoose.Schema({
   // Every task must belong to a specific, authenticated user.
   userId: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true, index: true },
   title: { type: String, required: true, trim: true, maxlength: 160 },
+  color: { type: String, match: TASK_COLOR_PATTERN, default: () => randomTaskColor() },
   description: { type: String, default: "", maxlength: 2000 },
   priority: { type: String, enum: ["low", "medium", "high"], default: "medium" },
   status: {

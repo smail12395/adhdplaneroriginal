@@ -9,6 +9,7 @@ import { useCalendar } from "../hooks/useCalendar.js";
 import { useTodayScroll } from "../hooks/useTodayScroll.js";
 import { useAuthStore } from "../store/authStore.js";
 import { todayKey } from "../lib/calendarUtils.js";
+import { taskPaintStyle } from "../lib/taskPaint.js";
 
 export default function DailyPlanner() {
   const user = useAuthStore((state) => state.user);
@@ -105,7 +106,7 @@ export default function DailyPlanner() {
         </div>
         <div className="top-three-list">
           {topThree.map((task, index) => (
-            <div key={task._id}><span style={{ color: "var(--accent)" }}>0{index + 1}</span><strong>{task.title}</strong></div>
+            <div key={task._id} className="task-painted" style={taskPaintStyle(task)}><span>0{index + 1}</span><strong>{task.title}</strong></div>
           ))}
           {!topThree.length && <div className="empty-state">No priorities yet.</div>}
         </div>
@@ -164,7 +165,7 @@ export default function DailyPlanner() {
           </div>
           <div style={{ display: "grid", gap: 8, marginTop: 10 }}>
             {unscheduled.map((task) => (
-              <div key={task._id} style={{ display: "flex", alignItems: "center", gap: 10, padding: 10, background: "#fff", border: "1px solid #eeeee8", borderRadius: 10 }}>
+              <div key={task._id} className="task-painted" style={{ ...taskPaintStyle(task), display: "flex", alignItems: "center", gap: 10, padding: 10, borderStyle: "solid", borderWidth: "1px 1px 1px 3px", borderRadius: 10 }}>
                 <button className="check-button" onClick={() => calendar.toggleTask(task._id)}>
                   {task.status === "completed" ? <CheckCircle2 size={18} /> : <CalendarDays size={18} />}
                 </button>
@@ -185,7 +186,7 @@ export default function DailyPlanner() {
         <section className="completed-section" style={{ marginTop: 16 }}>
           <div className="eyebrow">COMPLETED</div>
           {completed.map((task) => (
-            <div className="planning-card compact" key={task._id}>
+            <div className="planning-card compact task-painted" style={taskPaintStyle(task)} key={task._id}>
               <button className="check-button" onClick={() => calendar.toggleTask(task._id)}><CheckCircle2 size={18} /></button>
               <div><strong>{task.title}</strong><small>Completed</small></div>
             </div>

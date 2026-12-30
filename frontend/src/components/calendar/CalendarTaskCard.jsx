@@ -1,6 +1,5 @@
 import { useState, useRef, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { useAuthStore } from "../../store/authStore.js";
 import {
   Clock,
   Play,
@@ -19,6 +18,8 @@ import {
 } from "../../lib/calendarUtils.js";
 import { api } from "../../lib/api.js";
 import { notify } from "../../lib/toast.js";
+import { taskPaintStyle } from "../../lib/taskPaint.js";
+import { taskPaint } from "@adhd-planner/core";
 
 const DRAG_THRESHOLD_PX = 6;
 const PRESS_HOLD_MS = 150;
@@ -44,8 +45,6 @@ export function CalendarTaskCard({
   segmentInfo
 }) {
   const navigate = useNavigate();
-  const user = useAuthStore((state) => state.user);
-  const accent = user?.preferences?.accentColor || "#71886d";
   const cardRef = useRef(null);
   const scaleRef = useRef(1);
   const [resizeHeight, setResizeHeight] = useState(null);
@@ -62,7 +61,7 @@ export function CalendarTaskCard({
   const end = task.scheduledEnd
     ? formatTime(task.scheduledEnd, timeZone, timeFormat)
     : "";
-  const categoryColor = defaultCategoryColor(task.category, accent);
+  const categoryColor = taskPaint(task).edge;
   const isComplete = task.status === "completed";
   const originalId = segmentInfo?.originalTaskId ?? task._id;
 
@@ -78,11 +77,9 @@ export function CalendarTaskCard({
     top: `${top}px`,
     height: `${Math.max(resizeHeight ?? height, 28)}px`,
     borderRadius: 10,
-    border: `1px solid ${isComplete ? "#d8dcd3" : categoryColor}`,
-    background: isComplete
-      ? "rgba(168, 174, 160, 0.15)"
-      : `rgba(${hexToRgb(categoryColor)}, 0.12)`,
-    color: isComplete ? "#9a9d90" : "#34372f",
+    ...taskPaintStyle(task),
+    borderWidth: 1,
+    borderStyle: "solid",
     cursor: dragging || resizing ? "grabbing" : "pointer",
     overflow: "hidden",
     boxShadow:
@@ -90,7 +87,7 @@ export function CalendarTaskCard({
     transition: resizing || dragging ? "none" : "transform 0.12s ease, box-shadow 0.12s ease, border-color 0.12s ease",
     userSelect: "none",
     WebkitUserSelect: "none",
-    borderLeft: totalColumns > 1 ? `3px solid ${categoryColor}` : `1px solid ${isComplete ? "#d8dcd3" : categoryColor}`
+    borderLeftWidth: totalColumns > 1 ? 4 : 2
   };
 
   useEffect(() => {
@@ -276,7 +273,7 @@ export function CalendarTaskCard({
     <div
       ref={cardRef}
       style={cardStyle}
-      className={`calendar-task-card ${isMultiDay ? "multi-day-segment" : ""}`}
+      className={`calendar-task-card task-painted ${isMultiDay ? "multi-day-segment" : ""}`}
       data-task={originalId}
       onPointerDown={handleBodyPointerDown}
       onPointerEnter={(e) => {
@@ -316,7 +313,7 @@ export function CalendarTaskCard({
               whiteSpace: "nowrap",
               overflow: "hidden",
               textOverflow: "ellipsis",
-              color: isComplete ? "#9a9d90" : "#34372f"
+              color: "inherit"
             }}
             title={task.title}
           >
@@ -326,7 +323,7 @@ export function CalendarTaskCard({
             className="card-time"
             style={{
               fontSize: 9.5,
-              color: isComplete ? "#85897d" : "#777d70",
+              color: "inherit",
               marginTop: 2,
               whiteSpace: "nowrap",
               overflow: "hidden",
@@ -450,24 +447,4 @@ export function CalendarTaskCard({
       </div>
     </div>
   );
-}
-
-function defaultCategoryColor(category, accent) {
-  const map = {
-    work: "#6d7f9c",
-    personal: "#8c6d9c",
-    health: "#b06f64",
-    errands: "#9b7a48"
-  };
-  return map[category] || accent;
-}
-
-function hexToRgb(hex) {
-  const normalized = hex.replace("#", "");
-  const value = Number.parseInt(normalized, 16);
-  return {
-    r: (value >> 16) & 255,
-    g: (value >> 8) & 255,
-    b: value & 255
-  };
 }

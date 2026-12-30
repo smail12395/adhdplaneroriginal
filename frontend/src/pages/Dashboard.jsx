@@ -1,4 +1,5 @@
 import { PageShell } from "../components/PageShell.jsx";
+import { taskPaintStyle } from "../lib/taskPaint.js";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -148,7 +149,7 @@ export default function Dashboard() {
 
               <div className="task-list">
                 {tasks.map((task) => (
-                  <div className={`task-row ${task.status === "completed" ? "is-complete" : ""}`} key={task._id}>
+                  <div className={`task-row task-painted ${task.status === "completed" ? "is-complete" : ""}`} style={taskPaintStyle(task)} key={task._id}>
                     <button className="check-button" onClick={() => toggleTask(task)} aria-label="Toggle task">
                       {task.status === "completed" ? <CheckCircle2 size={19}/> : <Circle size={19}/>}
                     </button>
@@ -180,7 +181,7 @@ export default function Dashboard() {
 
               <div className="suggestion-list">
                 {suggestions.length ? suggestions.map((task, index) => (
-                  <div className="suggestion" key={task._id}>
+                  <div className="suggestion task-painted" style={taskPaintStyle(task)} key={task._id}>
                     <span className="suggestion-number">0{index + 1}</span>
                     <div><strong>{task.title}</strong><small>{task.estimatedMinutes ?? "Flexible"} min Â· {task.energyRequired ?? "medium"} energy</small></div>
                     <button className="text-button" onClick={() => navigate(`/focus?task=${task._id}`)}>Focus</button>

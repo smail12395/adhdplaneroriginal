@@ -1,4 +1,11 @@
 import { Task } from "../models/Task.js";
+import { taskColor } from "@adhd-planner/core";
+
+// Lean queries bypass model defaults for documents created before colors existed.
+function withTaskColors(result) {
+  if (Array.isArray(result)) return result.map(withTaskColors);
+  return result ? { ...result, color: taskColor(result) } : result;
+}
 
 export const taskRepository = {
   list({
@@ -50,7 +57,7 @@ export const taskRepository = {
       .sort(sortOrder)
       .skip((safePage - 1) * safeLimit)
       .limit(safeLimit)
-      .lean();
+      .lean().then(withTaskColors);
   },
 
   count({
@@ -97,7 +104,7 @@ export const taskRepository = {
   },
 
   getById(id, userId) {
-    return Task.findOne({ _id: id, userId }).lean();
+    return Task.findOne({ _id: id, userId }).lean().then(withTaskColors);
   },
 
   listRange({ userId, from, to, limit = 100 } = {}) {
@@ -107,7 +114,7 @@ export const taskRepository = {
     })
       .sort({ dueDate: 1, updatedAt: -1 })
       .limit(Math.min(Math.max(limit, 1), 100))
-      .lean();
+      .lean().then(withTaskColors);
   },
 
   listOverdue({ userId, before, limit = 100 } = {}) {
@@ -118,14 +125,14 @@ export const taskRepository = {
     })
       .sort({ dueDate: 1, updatedAt: -1 })
       .limit(Math.min(Math.max(limit, 1), 100))
-      .lean();
+      .lean().then(withTaskColors);
   },
 
   update(id, userId, data) {
     return Task.findOneAndUpdate({ _id: id, userId }, data, {
       new: true,
       runValidators: true
-    }).lean();
+    }).lean().then(withTaskColors);
   },
 
   updateSeries(templateId, userId, data) {
@@ -144,7 +151,7 @@ export const taskRepository = {
       userId,
       seriesId: null,
       recurrence: { $exists: true }
-    }).lean();
+    }).lean().then(withTaskColors);
   },
 
   upsertOccurrence(data) {

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { recurrenceSchema } from "./planningSchema.js";
+import { TASK_COLOR_PATTERN } from "../tasks/taskColor.js";
 
 export const taskPrioritySchema = z.enum(["low", "medium", "high"]);
 export const taskStatusSchema = z.enum([
@@ -12,6 +13,7 @@ export const taskStatusSchema = z.enum([
 
 const taskFields = z.object({
   title: z.string().trim().min(1).max(160),
+  color: z.string().regex(TASK_COLOR_PATTERN, "Use a six-digit hex color").transform(v => v.toLowerCase()).optional(),
   description: z.string().trim().max(2000).default(""),
   priority: taskPrioritySchema.default("medium"),
   status: taskStatusSchema.default("todo"),

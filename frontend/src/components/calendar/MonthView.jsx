@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { monthGrid, todayKey } from "../../lib/calendarUtils.js";
+import { taskPaintStyle } from "../../lib/taskPaint.js";
 
 export function MonthView({
   dateKey,
@@ -147,17 +148,15 @@ function DayCell({
       {visible.map((task) => (
         <div
           key={task._id}
-          className="month-task"
+          className="month-task task-painted"
           style={{
             fontSize: 9.5,
             padding: "3px 7px",
             borderRadius: 7,
             marginBottom: 4,
-            background: task.status === "completed"
-              ? "rgba(168, 174, 160, 0.15)"
-              : `rgba(${categoryRgb(task.category)}, 0.14)`,
-            color: task.status === "completed" ? "#9a9d90" : "#34372f",
-            border: `1px solid ${categoryColor(task.category)}`,
+            ...taskPaintStyle(task),
+            borderStyle: "solid",
+            borderWidth: "1px 1px 1px 3px",
             whiteSpace: "nowrap",
             overflow: "hidden",
             textOverflow: "ellipsis",
@@ -188,24 +187,4 @@ function DayCell({
       )}
     </div>
   );
-}
-
-function categoryColor(category) {
-  const map = {
-    work: "#6d7f9c",
-    personal: "#8c6d9c",
-    health: "#b06f64",
-    errands: "#9b7a48"
-  };
-  return map[category] || "#71886d";
-}
-
-function categoryRgb(category) {
-  const map = {
-    work: "109,127,156",
-    personal: "140,109,156",
-    health: "176,111,100",
-    errands: "155,122,72"
-  };
-  return map[category] || "113,136,109";
 }

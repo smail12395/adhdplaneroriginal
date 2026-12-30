@@ -1,5 +1,4 @@
 import { useEffect, useState, useMemo } from "react";
-import { useAuthStore } from "../../store/authStore.js";
 import {
   formatTime,
   taskDurationMinutes,
@@ -15,6 +14,7 @@ import {
 } from "../../lib/calendarUtils.js";
 import { CalendarTaskCard } from "./CalendarTaskCard.jsx";
 import { CalendarDays } from "lucide-react";
+import { timelineClock } from "../../lib/timelineClock.js";
 
 const HOUR_HEIGHT_DESKTOP = 56;
 const HOUR_HEIGHT_MOBILE = 40;
@@ -38,12 +38,11 @@ export function Timeline({
   showTodayButton = true,
   onTodayClick
 }) {
-  const user = useAuthStore((state) => state.user);
-  const accent = user?.preferences?.accentColor || "#71886d";
   const [hourHeight, setHourHeight] = useState(
     window.innerWidth < 650 ? HOUR_HEIGHT_MOBILE : HOUR_HEIGHT_DESKTOP
   );
-  const [nowMinutes, setNowMinutes] = useState(() => currentMinutesInZone(timeZone));
+  const [now, setNow] = useState(() => new Date());
+  const clock = timelineClock(now, timeZone, timeFormat);
 
 
   useEffect(() => {
@@ -53,9 +52,9 @@ export function Timeline({
     query.addEventListener("change", resize);
 
     const interval = setInterval(() => {
-      setNowMinutes(currentMinutesInZone(timeZone));
-    }, 60_000);
-    setNowMinutes(currentMinutesInZone(timeZone));
+      setNow(new Date());
+    }, 15_000);
+    setNow(new Date());
     return () => { clearInterval(interval); query.removeEventListener("change", resize); };
   }, [timeZone]);
 
@@ -82,18 +81,6 @@ export function Timeline({
     }
     return byDate;
   }, [tasks, dateKeys, timeZone]);
-
-  function currentMinutesInZone(zone) {
-    try {
-      const parts = new Intl.DateTimeFormat("en-GB", {
-        timeZone: zone, hour: "2-digit", minute: "2-digit", hourCycle: "h23"
-      }).formatToParts(new Date());
-      return Number(parts.find(p => p.type === "hour").value) * 60 +
-        Number(parts.find(p => p.type === "minute").value);
-    } catch {
-      return null;
-    }
-  }
 
   function onPointerOver(event) {
     if (!dragging) return;
@@ -191,20 +178,19 @@ export function Timeline({
                       }}
                     />
                   ))}
-                  {isToday && nowMinutes != null && (
+                  {isToday && (
                     <div
                       className="now-line"
                       style={{
                         position: "absolute",
                         left: 0,
                         right: 0,
-                        top: nowMinutes * scale,
-                        height: 2,
-                        background: accent,
-                        zIndex: 5,
-                        boxShadow: `0 0 8px ${accent}`
+                        top: clock.minutes * scale
                       }}
-                    />
+                    >
+                      <span className="now-marker" />
+                      <span className="now-label">{clock.label}</span>
+                    </div>
                   )}
                 </div>
 

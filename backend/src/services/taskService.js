@@ -203,6 +203,7 @@ export const taskService = {
         const result = await taskRepository.upsertOccurrence({
           userId,
           title: template.title,
+          color: template.color,
           description: template.description,
           priority: template.priority,
           status: "todo",

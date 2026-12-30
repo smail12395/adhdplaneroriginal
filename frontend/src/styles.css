@@ -771,6 +771,49 @@ textarea:focus-visible{
   .month-view{font-size:9px}
   .month-weekdays>div{padding:7px}
 }
+
+/* Task colors are derived from the saved color in one place for every view. */
+.task-painted {
+  background: var(--task-bg);
+  color: var(--task-ink);
+  border-color: var(--task-edge);
+}
+.task-painted .task-copy strong, .task-painted .task-copy span,
+.task-painted .card-title, .task-painted .card-time, .task-painted small { color: inherit; }
+.task-row.task-painted, .suggestion.task-painted, .focus-suggestion.task-painted,
+.top-three-list > .task-painted {
+  border: 1px solid var(--task-edge);
+  border-left-width: 4px;
+  border-radius: 10px;
+  padding-inline: 10px;
+  margin-block: 6px;
+}
+.top-three-list > .task-painted span { color: inherit; }
+:root[data-theme="dark"] .task-painted {
+  background: var(--task-dark-bg);
+  color: var(--task-dark-ink);
+  border-color: var(--task-dark-edge);
+}
+.task-color-picker { width: 52px; height: 36px; padding: 3px; border: 1px solid #aeb6aa; border-radius: 8px; background: transparent; cursor: pointer; }
+.now-line {
+  --now-color: #d8463e;
+  height: 2px;
+  background: var(--now-color);
+  z-index: 30;
+  pointer-events: none;
+  box-shadow: none;
+}
+.now-marker {
+  position: absolute; left: 0; top: 50%; width: 10px; height: 10px;
+  transform: translate(-50%, -50%); border-radius: 50%; background: var(--now-color);
+}
+.now-line .now-label {
+  position: absolute; left: auto; right: 4px; top: 50%; transform: translateY(-50%);
+  background: var(--now-color); color: #fff; padding: 4px 9px;
+  border-radius: 999px; font-size: 11px; font-weight: 700; line-height: 1.2;
+  box-shadow: 0 1px 4px rgba(0,0,0,.18); white-space: nowrap;
+}
+:root[data-theme="dark"] .now-line { --now-color: #c83b35; }
 @media(max-width:650px){
   .timeline-wrap{min-height:360px}
   .ruler-row{height:40px;font-size:8px}

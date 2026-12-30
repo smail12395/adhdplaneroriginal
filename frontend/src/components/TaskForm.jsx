@@ -1,13 +1,15 @@
 import { useState } from "react";
 import { DatePicker } from "./DatePicker.jsx";
+import { randomTaskColor, taskColor } from "@adhd-planner/core";
 import { useAuthStore } from "../store/authStore.js";
 
 export function TaskForm({ initial = {}, onSubmit, onCancel, submitLabel = "Save task" }) {
   const user = useAuthStore((state) => state.user);
   const timeZone = user?.timeZone || user?.timezone || "Africa/Casablanca";
   const locale = user?.locale || "en-US";
-  const [form, setForm] = useState({
+  const [form, setForm] = useState(() => ({
     title: initial.title || "",
+    color: initial.color || (initial._id ? taskColor(initial) : randomTaskColor()),
     description: initial.description || "",
     priority: initial.priority || "medium",
     energyRequired: initial.energyRequired || "medium",
@@ -20,7 +22,7 @@ export function TaskForm({ initial = {}, onSubmit, onCancel, submitLabel = "Save
     recurrenceFrequency: initial.recurrence?.frequency || "",
     recurrenceInterval: initial.recurrence?.interval || 1,
     recurrenceWeekdays: initial.recurrence?.weekdays || []
-  });
+  }));
   const [errors, setErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
 
@@ -55,6 +57,7 @@ export function TaskForm({ initial = {}, onSubmit, onCancel, submitLabel = "Save
 
     const payload = {
       title: form.title,
+      color: form.color,
       description: form.description,
       priority: form.priority,
       energyRequired: form.energyRequired,
@@ -111,6 +114,9 @@ export function TaskForm({ initial = {}, onSubmit, onCancel, submitLabel = "Save
       <label className="field-label">TITLE</label>
       <input className="input" required value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
       {errors.title && <span className="error">{errors.title}</span>}
+      <label className="field-label" htmlFor="task-color">TASK COLOR</label>
+      <input id="task-color" className="task-color-picker" type="color" value={form.color}
+        onChange={e => setForm({ ...form, color: e.target.value })} />
       <label className="field-label">DESCRIPTION</label>
       <textarea className="input" rows="3" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
       <div className="form-grid">

@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { Plus, ChevronLeft, X, Clock, CalendarDays, Pin } from "lucide-react";
 import { TaskForm } from "../TaskForm.jsx";
 import { startOfDayUtc } from "../../lib/calendarUtils.js";
+import { taskColor } from "@adhd-planner/core";
 
 export function TaskEditorModal({
   open,
@@ -16,10 +17,11 @@ export function TaskEditorModal({
   const [initial, setInitial] = useState(null);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) { setInitial(null); return; }
     if (mode === "edit" && task) {
       setInitial({
         title: task.title,
+        color: taskColor(task),
         description: task.description || "",
         priority: task.priority || "medium",
         energyRequired: task.energyRequired || "medium",
@@ -52,7 +54,7 @@ export function TaskEditorModal({
     });
   }, [open, mode, task, dateKey, minutes, timeZone]);
 
-  if (!open) return null;
+  if (!open || !initial) return null;
 
   const submitLabel = mode === "edit" ? "Save changes" : "Create task";
 
