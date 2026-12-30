@@ -54,6 +54,8 @@ export const taskListQuerySchema = z.object({
   category: z.string().trim().max(80).optional(),
   dueFrom: dateQuerySchema.optional(),
   dueTo: dateQuerySchema.optional(),
+  scheduledFrom: dateQuerySchema.optional(),
+  scheduledTo: dateQuerySchema.optional(),
   parentTaskId: z.string().min(1).optional(),
   sort: z.enum(["updatedAt", "dueDate", "priority"]).optional(),
   page: z.coerce.number().int().min(1).default(1),

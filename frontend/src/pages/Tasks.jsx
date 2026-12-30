@@ -1,10 +1,19 @@
 import { useEffect, useState } from "react";
-import { Plus } from "lucide-react";
+import { Plus, Search } from "lucide-react";
 import { PageShell } from "../components/PageShell.jsx";
 import { TaskForm } from "../components/TaskForm.jsx";
 import { TaskList } from "../components/TaskList.jsx";
 import { api } from "../lib/api.js";
 import { notify } from "../lib/toast.js";
+
+const STATUS_VALUE = {
+  all: undefined,
+  inbox: "inbox",
+  "next-up": "todo",
+  "in-progress": "in-progress",
+  completed: "completed",
+  someday: "archived"
+};
 
 export default function Tasks() {
   const [tasks, setTasks] = useState([]);
@@ -21,22 +30,16 @@ export default function Tasks() {
   const [showForm, setShowForm] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [categories, setCategories] = useState([]);
+  const [categoriesLoaded, setCategoriesLoaded] = useState(false);
 
   async function load() {
     setLoading(true);
     setError("");
     try {
-      const status = {
-        all: undefined,
-        inbox: "inbox",
-        "next-up": "todo",
-        "in-progress": "in-progress",
-        completed: "completed",
-        someday: "archived"
-      }[stage];
       const result = await api.getTasks({
         search,
-        status,
+        status: STATUS_VALUE[stage],
         priority,
         category,
         dueFrom,
@@ -55,8 +58,20 @@ export default function Tasks() {
     }
   }
 
+  async function loadCategories() {
+    try {
+      const result = await api.getTaskCategories();
+      setCategories(result.data || []);
+    } catch {
+      // Categories are optional; the filter still works with a free value.
+    } finally {
+      setCategoriesLoaded(true);
+    }
+  }
+
   useEffect(() => {
     load();
+    loadCategories();
   }, [search, stage, priority, category, dueFrom, dueTo, sort, page]);
 
   async function saveTask(payload) {
@@ -123,18 +138,60 @@ export default function Tasks() {
 
       {error && <div className="notice error">{error}</div>}
 
-      <div className="planning-toolbar">
-        <input className="input" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search title or description" />
-        <select className="input" value={priority} onChange={(e) => setPriority(e.target.value)}>
+      <div className="planning-toolbar task-toolbar" style={{ flexWrap: "wrap", alignItems: "center", gap: 10 }}>
+        <div style={{ position: "relative", flex: 1, minWidth: 200 }}>
+          <Search size={13} style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", color: "#92958a" }} />
+          <input
+            className="input"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search title or description"
+            style={{ paddingLeft: 32, minWidth: 0, flex: 1 }}
+          />
+        </div>
+        <select
+          className="input"
+          value={priority}
+          onChange={(e) => setPriority(e.target.value)}
+          style={{ minWidth: 110 }}
+        >
           <option value="">All priorities</option>
           <option value="low">Low</option>
           <option value="medium">Medium</option>
           <option value="high">High</option>
         </select>
-        <input className="input" value={category} onChange={(e) => setCategory(e.target.value)} placeholder="Category" />
-        <input className="input" type="date" value={dueFrom} onChange={(e) => setDueFrom(e.target.value)} />
-        <input className="input" type="date" value={dueTo} onChange={(e) => setDueTo(e.target.value)} />
-        <select className="input" value={sort} onChange={(e) => setSort(e.target.value)}>
+        <select
+          className="input"
+          value={category}
+          onChange={(e) => setCategory(e.target.value)}
+          style={{ minWidth: 150 }}
+          disabled={!categoriesLoaded}
+        >
+          <option value="">All categories</option>
+          {categories.map((c) => (
+            <option key={c} value={c}>{c}</option>
+          ))}
+        </select>
+        <input
+          className="input"
+          type="date"
+          value={dueFrom}
+          onChange={(e) => setDueFrom(e.target.value)}
+          style={{ minWidth: 130 }}
+        />
+        <input
+          className="input"
+          type="date"
+          value={dueTo}
+          onChange={(e) => setDueTo(e.target.value)}
+          style={{ minWidth: 130 }}
+        />
+        <select
+          className="input"
+          value={sort}
+          onChange={(e) => setSort(e.target.value)}
+          style={{ minWidth: 150 }}
+        >
           <option value="updatedAt">Recently updated</option>
           <option value="dueDate">Due date</option>
           <option value="priority">Priority</option>
@@ -191,7 +248,7 @@ export default function Tasks() {
             onEdit={(task) => { setEditing(task); setShowForm(true); }}
             onDelete={remove}
             onStageChange={changeStage}
-            empty="No tasks match this view."
+            empty={meta.total === 0 ? "No tasks match your filters." : "No tasks match this view."}
           />
         </section>
       )}

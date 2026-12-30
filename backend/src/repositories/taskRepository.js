@@ -11,13 +11,15 @@ export const taskRepository = {
     search,
     dueDateFrom,
     dueDateTo,
+    scheduledFrom,
+    scheduledTo,
     parentTaskId,
     sort = "updatedAt"
   } = {}) {
     const query = { userId };
     if (status) query.status = status;
     if (priority) query.priority = priority;
-    if (category) query.category = category;
+    if (category) query.category = new RegExp(`^${escapeRegex(category)}$`, "i");
     if (parentTaskId !== undefined) query.parentTaskId = parentTaskId || null;
     if (search) query.$or = [
       { title: { $regex: search, $options: "i" } },
@@ -27,6 +29,11 @@ export const taskRepository = {
       query.dueDate = {};
       if (dueDateFrom) query.dueDate.$gte = dueDateFrom;
       if (dueDateTo) query.dueDate.$lt = dueDateTo;
+    }
+    if (scheduledFrom || scheduledTo) {
+      query.scheduledStart = {};
+      if (scheduledFrom) query.scheduledStart.$gte = scheduledFrom;
+      if (scheduledTo) query.scheduledStart.$lt = scheduledTo;
     }
     const safeLimit = Math.min(Math.max(limit, 1), 100);
     const safePage = Math.max(page, 1);
@@ -49,12 +56,14 @@ export const taskRepository = {
     search,
     dueDateFrom,
     dueDateTo,
+    scheduledFrom,
+    scheduledTo,
     parentTaskId
   } = {}) {
     const query = { userId };
     if (status) query.status = status;
     if (priority) query.priority = priority;
-    if (category) query.category = category;
+    if (category) query.category = new RegExp(`^${escapeRegex(category)}$`, "i");
     if (parentTaskId !== undefined) query.parentTaskId = parentTaskId || null;
     if (search) query.$or = [
       { title: { $regex: search, $options: "i" } },
@@ -64,6 +73,11 @@ export const taskRepository = {
       query.dueDate = {};
       if (dueDateFrom) query.dueDate.$gte = dueDateFrom;
       if (dueDateTo) query.dueDate.$lt = dueDateTo;
+    }
+    if (scheduledFrom || scheduledTo) {
+      query.scheduledStart = {};
+      if (scheduledFrom) query.scheduledStart.$gte = scheduledFrom;
+      if (scheduledTo) query.scheduledStart.$lt = scheduledTo;
     }
     return Task.countDocuments(query);
   },
@@ -144,5 +158,12 @@ export const taskRepository = {
       { $match: { userId } },
       { $group: { _id: "$status", count: { $sum: 1 } } }
     ]);
+  },
+
+  async listCategories(userId) {
+    return Task.distinct("category", {
+      userId,
+      category: { $nin: [null, ""] }
+    });
   }
 };

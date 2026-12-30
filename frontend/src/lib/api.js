@@ -222,6 +222,7 @@ export const api = {
       method: "POST",
       body: JSON.stringify(range)
     }),
+  getTaskCategories: () => request("/tasks/categories"),
   getInbox: (query = {}) => request(`/inbox${queryString(query)}`),
   createInbox: (item) =>
     request("/inbox", {

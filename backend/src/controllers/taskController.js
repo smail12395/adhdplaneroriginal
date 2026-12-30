@@ -74,5 +74,10 @@ export const taskController = {
       req.user.timeZone || req.user.timezone
     );
     res.json({ data: result });
+  },
+
+  async categories(req, res) {
+    const categories = await taskRepository.listCategories(req.user._id);
+    res.json({ data: categories });
   }
 };

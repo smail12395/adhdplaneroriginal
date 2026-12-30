@@ -347,3 +347,111 @@ production, `SameSite=None` in production / `Lax` in development,
 - `docs/GOOGLE_SETUP.md`
 - `docs/VERCEL.md`
 - `PROJECT_STATE.md`
+
+## Unified calendar system (this phase)
+
+### Goal
+
+A single shared scheduling engine powers the Main Calendar, Daily Planner, and
+Weekly Planner. All three views read/write the same `Task` records
+(`scheduledStart`/`scheduledEnd`/`dueDate` in MongoDB, stored as UTC) through the
+existing task APIs, so a change made in one planner is immediately reflected in
+the others.
+
+### Backend & API
+
+- `packages/core/src/schemas/taskSchema.js`: added `scheduledFrom`/`scheduledTo`
+  to `taskListQuerySchema` for server-side scheduled-range filtering.
+- `backend/src/repositories/taskRepository.js`: `list`/`count` now filter by
+  `scheduledStart` range and match `category` case-insensitively; added
+  `listCategories(userId)` returning distinct categories.
+- `backend/src/controllers/taskController.js`: added `categories` handler.
+- `backend/src/routes/taskRoutes.js`: added `GET /api/v1/tasks/categories`
+  (mounted before `/:id`).
+- Reused existing `POST /api/v1/tasks`, `PATCH /api/v1/tasks/:id`,
+  `POST /api/v1/tasks/:id/reschedule`, and `GET /api/v1/tasks` for create,
+  move/resize, and range fetch. No new task collection or duplicate system.
+- Timezone-safe: backend stores UTC; frontend converts via the shared
+  `@adhd-planner/core` timezone utilities (`getLocalDayRange`,
+  `getLocalWeekRange`, `zonedDateTimeToUtc`, `getLocalDateKey`).
+
+### Frontend
+
+New shared engine:
+- `frontend/src/lib/calendarUtils.js` — date/time helpers (day/week/month
+  grids, UTC<->local conversion, time formatting, duration, overlap).
+- `frontend/src/hooks/useCalendar.js` — tasks/categories state, range fetch,
+  optimistic create/update/delete/toggle/resize/move with rollback on API
+  failure, drag-and-drop state, current-time tracking.
+- `frontend/src/components/calendar/` — `CalendarView`, `CalendarHeader`,
+  `Timeline` (hourly ruler + current-time indicator), `MonthView`,
+  `CalendarTaskCard` (move + resize handle + focus toggle), `TaskEditorModal`,
+  `ExistingTaskSelector`.
+
+Pages:
+- `frontend/src/pages/Calendar.jsx` — new Main Calendar (Month/Week/Day views,
+  Today/Prev/Next, view selector, Add New Task, Add Existing Task).
+- `frontend/src/pages/DailyPlanner.jsx` — rewritten as a single-day hourly
+  timeline; old "Add a Time Block → Schedule" modal removed; scheduling fully
+  handled by the shared calendar engine.
+- `frontend/src/pages/WeeklyPlanner.jsx` — rewritten as exactly seven day
+  columns with an hourly timeline; no month calendar.
+- `frontend/src/pages/Tasks.jsx` — UI redesign only (no calendar); category
+  filter is now a real dropdown of distinct categories backed by
+  `GET /api/v1/tasks/categories`, case-insensitive; search + category filtering
+  work together; empty results handled.
+- `frontend/src/App.jsx`, `frontend/src/components/PageShell.jsx` — Calendar
+  route and nav item added.
+- `frontend/src/lib/api.js` — added `getTaskCategories`.
+- `frontend/src/styles.css` — calendar component styles (light/dark, responsive).
+
+### Design
+
+- Respects the user's profile `accentColor` (existing `--accent` token) for
+  primary buttons, active dates, selection, highlights.
+- Light/dark/system theme via existing `applyAppearance`; calm mode preserved.
+- HTML5 pointer-based drag-and-drop (no new large dependency); touch-friendly.
+- Responsive: hour rows and header adapt on mobile; horizontal scroll for
+  week view.
+
+### Verification
+
+- `npm test` — 21 backend tests pass.
+- `npm run build -w frontend` — production build passes.
+- Backend APIs remain versioned REST (`/api/v1`), Bearer-authenticated, and
+  reusable by future Windows/Android clients.
+
+### Remaining limitations
+
+- Real end-to-end drag-and-drop against a live MongoDB deployment was not
+  executed (requires a running backend and authenticated session).
+- Visual resize handle changes `scheduledEnd`; duration can also be edited in
+  the task modal.
+- Recurring series occurrences are displayed but not re-generated on drag.
+
+## Files changed (this phase)
+
+### Frontend
+
+- `frontend/src/App.jsx` — Calendar route.
+- `frontend/src/components/PageShell.jsx` — Calendar nav item.
+- `frontend/src/lib/api.js` — added `getTaskCategories`.
+- `frontend/src/lib/calendarUtils.js` — NEW shared calendar date/time helpers.
+- `frontend/src/hooks/useCalendar.js` — NEW shared scheduling engine hook.
+- `frontend/src/components/calendar/*.jsx` — NEW calendar UI components.
+- `frontend/src/pages/Calendar.jsx` — NEW Main Calendar page.
+- `frontend/src/pages/DailyPlanner.jsx` — rewritten as single-day timeline.
+- `frontend/src/pages/WeeklyPlanner.jsx` — rewritten as seven-day timeline.
+- `frontend/src/pages/Tasks.jsx` — UI redesign + working category filter.
+- `frontend/src/styles.css` — calendar styles.
+
+### Backend
+
+- `backend/src/controllers/taskController.js` — added `categories`.
+- `backend/src/repositories/taskRepository.js` — scheduled range filter,
+  case-insensitive category, `listCategories`.
+- `backend/src/routes/taskRoutes.js` — added `GET /tasks/categories`.
+
+### Shared core
+
+- `packages/core/src/schemas/taskSchema.js` — `scheduledFrom`/`scheduledTo`.

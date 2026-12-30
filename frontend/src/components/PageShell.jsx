@@ -14,6 +14,7 @@ const navItems = [
   ["Brain Dump", "/brain-dump", Inbox],
   ["Focus", "/focus", Timer],
   ["Tasks", "/tasks", ListTodo],
+  ["Calendar", "/calendar", CalendarDays],
   ["Daily Planner", "/planner/daily", CalendarDays],
   ["Weekly Planner", "/planner/weekly", CalendarDays],
   ["Profile", "/profile", UserRound]

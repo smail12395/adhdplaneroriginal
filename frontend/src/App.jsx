@@ -10,6 +10,7 @@ import Profile from "./pages/Profile.jsx";
 import BrainDump from "./pages/BrainDump.jsx";
 import Focus from "./pages/Focus.jsx";
 import Tasks from "./pages/Tasks.jsx";
+import Calendar from "./pages/Calendar.jsx";
 import DailyPlanner from "./pages/DailyPlanner.jsx";
 import WeeklyPlanner from "./pages/WeeklyPlanner.jsx";
 import { ToastHost } from "./components/ToastHost.jsx";
@@ -168,6 +169,7 @@ export default function App() {
           <Route path="/brain-dump" element={<PrivateRoute><BrainDump /></PrivateRoute>} />
           <Route path="/focus" element={<PrivateRoute><Focus /></PrivateRoute>} />
           <Route path="/tasks" element={<PrivateRoute><Tasks /></PrivateRoute>} />
+          <Route path="/calendar" element={<PrivateRoute><Calendar /></PrivateRoute>} />
           <Route path="/planner/daily" element={<PrivateRoute><DailyPlanner /></PrivateRoute>} />
           <Route path="/planner/weekly" element={<PrivateRoute><WeeklyPlanner /></PrivateRoute>} />
           <Route path="/" element={<PrivateRoute><Dashboard /></PrivateRoute>} />
