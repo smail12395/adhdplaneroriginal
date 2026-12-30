@@ -185,3 +185,137 @@ export function monthDaysInRange(dateKey, timeZone) {
   const { grid } = monthGrid(year, month, timeZone, 1);
   return grid.flat();
 }
+
+export function getLocalDateKeyFromUtc(utcIso, timeZone) {
+  return getLocalDateKey(new Date(utcIso), timeZone);
+}
+
+export function getDayStartUtc(dateKey, timeZone) {
+  const [year, month, day] = dateKey.split("-").map(Number);
+  return zonedDateTimeToUtc({ year, month, day, hour: 0, minute: 0 }, timeZone);
+}
+
+export function getDayEndUtc(dateKey, timeZone) {
+  const [year, month, day] = dateKey.split("-").map(Number);
+  return zonedDateTimeToUtc({ year, month, day, hour: 23, minute: 59 }, timeZone);
+}
+
+export function splitTaskIntoDays(task, timeZone) {
+  const start = task.scheduledStart ? new Date(task.scheduledStart) : null;
+  const end = task.scheduledEnd ? new Date(task.scheduledEnd) : null;
+  if (!start || !end || end <= start) return null;
+
+  const startKey = getLocalDateKey(start, timeZone);
+  const endKey = getLocalDateKey(end, timeZone);
+
+  if (startKey === endKey) {
+    return [
+      {
+        ...task,
+        _segment: {
+          dateKey: startKey,
+          segmentStart: start,
+          segmentEnd: end,
+          isFirst: true,
+          isLast: true,
+          isMiddle: false,
+          originalTaskId: task._id
+        }
+      }
+    ];
+  }
+
+  const segments = [];
+  let cursor = new Date(start);
+  let dayIndex = 0;
+
+  while (true) {
+    const dayKey = getLocalDateKey(cursor, timeZone);
+    const isFirst = dayIndex === 0;
+    const isLast = dayKey === endKey;
+
+    let segStart;
+    let segEnd;
+
+    if (isFirst) {
+      segStart = start;
+    } else {
+      segStart = getDayStartUtc(dayKey, timeZone);
+    }
+
+    if (isLast) {
+      segEnd = end;
+    } else {
+      segEnd = getDayEndUtc(dayKey, timeZone);
+    }
+
+    segments.push({
+      ...task,
+      _segment: {
+        dateKey: dayKey,
+        segmentStart: segStart,
+        segmentEnd: segEnd,
+        isFirst,
+        isLast,
+        isMiddle: !(isFirst || isLast),
+        originalTaskId: task._id
+      }
+    });
+
+    if (isLast) break;
+
+    const nextDay = new Date(getDayStartUtc(dayKey, timeZone));
+    nextDay.setUTCDate(nextDay.getUTCDate() + 1);
+    cursor = nextDay;
+    dayIndex += 1;
+  }
+
+  return segments;
+}
+
+export function calculateOverlapColumns(tasks, timeZone) {
+  const schedulable = tasks.filter(
+    (t) => t.scheduledStart && t.scheduledEnd
+  );
+
+  const sorted = [...schedulable].sort(
+    (a, b) => new Date(a.scheduledStart).getTime() - new Date(b.scheduledStart).getTime()
+  );
+
+  const columns = [];
+
+  for (const task of sorted) {
+    const taskStart = new Date(task.scheduledStart).getTime();
+    const taskEnd = new Date(task.scheduledEnd).getTime();
+
+    let assignedColumn = -1;
+    for (let c = 0; c < columns.length; c += 1) {
+      const lastInColumn = columns[c];
+      if (taskStart >= lastInColumn.end) {
+        assignedColumn = c;
+        columns[c] = { end: taskEnd, task };
+        break;
+      }
+    }
+
+    if (assignedColumn === -1) {
+      columns.push({ end: taskEnd, task });
+      assignedColumn = columns.length - 1;
+    }
+
+    task._overlapColumn = assignedColumn;
+    task._overlapTotalColumns = columns.length;
+  }
+
+  return sorted;
+}
+
+export function getTaskColumnWidth(totalColumns) {
+  if (!totalColumns || totalColumns <= 1) return "100%";
+  return `${Math.floor(100 / totalColumns)}%`;
+}
+
+export function getTaskColumnLeft(columnIndex, totalColumns) {
+  if (!totalColumns || totalColumns <= 1) return "0%";
+  return `${Math.floor((columnIndex * 100) / totalColumns)}%`;
+}

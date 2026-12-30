@@ -289,13 +289,19 @@ export function useCalendar({ user, view = DEFAULT_VIEW, initialDate }) {
     }
   }
 
-  function onDragStart(task, mode = "move") {
-    const pos = taskPosition(task, timeZone);
+  function onDragStart(task, mode = "move", pos = null) {
+    const position = pos || taskPosition(task, timeZone);
     setDragging({
       taskId: task._id,
       mode,
-      original: pos
-        ? { dateKey: pos.dateKey, minutes: pos.minutes, start: new Date(task.scheduledStart), end: task.scheduledEnd ? new Date(task.scheduledEnd) : null, duration: taskDurationMinutes(task) }
+      original: position
+        ? {
+            dateKey: position.dateKey,
+            minutes: position.minutes,
+            start: new Date(task.scheduledStart),
+            end: task.scheduledEnd ? new Date(task.scheduledEnd) : null,
+            duration: taskDurationMinutes(task)
+          }
         : null
     });
     setDragTarget(null);
@@ -412,7 +418,7 @@ export function useCalendar({ user, view = DEFAULT_VIEW, initialDate }) {
   function openSelectorModal({ dateKey, minutes } = {}) {
     setSelectorTarget({
       dateKey,
-      minutes: minutes != null ? minutes : DEFAULT_START_HOUR * 60
+      minutes: minutes != null ? minutes : 0
     });
     setOpenSelector(true);
   }
@@ -435,8 +441,8 @@ export function useCalendar({ user, view = DEFAULT_VIEW, initialDate }) {
       .map((id) => {
         const task = tasks.find((t) => t._id === id);
         if (!task) return null;
-        if (task.scheduledStart) return null;
-        const end = new Date(start.getTime() + taskDurationMinutes(task) * 60_000);
+        if (task.scheduledStart && task.scheduledEnd) return null;
+        const end = new Date(start.getTime() + 60 * 60_000);
         return {
           id,
           patch: {

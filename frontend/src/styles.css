@@ -12,6 +12,20 @@ body{margin:0;min-width:320px}
 button,input{font:inherit}
 button{cursor:pointer}
 .app-shell{min-height:100vh;display:grid;grid-template-columns:244px 1fr}
+.sidebar-toggle{display:none;position:absolute;top:12px;left:12px;z-index:10;width:36px;height:36px;border:1px solid #ecece5;background:#fff;border-radius:8px;color:#777b70;align-items:center;justify-content:center;padding:0;line-height:1}
+.app-shell.sidebar-closed .sidebar{width:60px;min-width:60px;overflow:hidden}
+.app-shell.sidebar-closed .brand > div:not(:first-child){display:none}
+.app-shell.sidebar-closed .workspace-label{display:none}
+.app-shell.sidebar-closed .nav-item span{display:none}
+.app-shell.sidebar-closed .nav-item{justify-content:center;padding:11px 8px}
+.app-shell.sidebar-closed .nav-item.active{background:none}
+@media(max-width:650px){
+  .sidebar-toggle{display:flex}
+  .app-shell{grid-template-columns:1fr}
+  .sidebar{position:fixed;top:0;left:0;bottom:0;width:260px;z-index:50;transform:translateX(-100%);transition:transform .2s ease}
+  .app-shell.sidebar-open .sidebar{transform:translateX(0)}
+  .app-shell.sidebar-closed .sidebar{transform:translateX(-100%)}
+}
 .sidebar{background:#fff;border-right:1px solid #ecece5;padding:28px 18px 18px;display:flex;flex-direction:column;min-height:100vh;position:sticky;top:0;height:100vh}
 .brand{display:flex;align-items:center;gap:11px;padding:0 8px 42px}
 .brand-mark{width:36px;height:36px;border-radius:12px;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center}

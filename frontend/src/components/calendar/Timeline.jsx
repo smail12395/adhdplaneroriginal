@@ -1,13 +1,17 @@
-import { useEffect, useState, useRef, useCallback } from "react";
+import { useEffect, useState, useRef, useMemo } from "react";
 import { useAuthStore } from "../../store/authStore.js";
 import {
   formatTime,
-  taskPosition,
   taskDurationMinutes,
   minutesOfDay,
   todayKey,
   DEFAULT_START_HOUR,
-  formatDayHeader
+  formatDayHeader,
+  splitTaskIntoDays,
+  calculateOverlapColumns,
+  getTaskColumnWidth,
+  getTaskColumnLeft,
+  utcForLocal
 } from "../../lib/calendarUtils.js";
 import { CalendarTaskCard } from "./CalendarTaskCard.jsx";
 
@@ -58,7 +62,25 @@ export function Timeline({
   const dayHeight = 24 * hourHeight;
   const today = todayKey(timeZone);
 
-  const tasksByDate = useMemoByDate(tasks, timeZone);
+  const daySegments = useMemo(() => {
+    const byDate = new Map();
+    for (const dateKey of dateKeys) {
+      const dayTasks = [];
+      for (const task of tasks) {
+        if (!task.scheduledStart || !task.scheduledEnd) continue;
+        const segments = splitTaskIntoDays(task, timeZone);
+        if (!segments) continue;
+        for (const seg of segments) {
+          if (seg._segment.dateKey === dateKey) {
+            dayTasks.push(seg);
+          }
+        }
+      }
+      const columns = calculateOverlapColumns(dayTasks, timeZone);
+      byDate.set(dateKey, columns);
+    }
+    return byDate;
+  }, [tasks, dateKeys, timeZone]);
 
   return (
     <div className="timeline-wrap" style={{ position: "relative", display: "flex", gap: 0 }}>
@@ -84,9 +106,7 @@ export function Timeline({
 
       {dateKeys.map((dateKey) => {
         const isToday = dateKey === today;
-        const dayTasks = (tasksByDate.get(dateKey) || []).filter(
-          (t) => t.scheduledStart
-        );
+        const dayTasks = daySegments.get(dateKey) || [];
         return (
           <div
             key={dateKey}
@@ -175,17 +195,26 @@ export function Timeline({
               </div>
 
               {dayTasks.map((task) => {
-                const pos = taskPosition(task, timeZone);
-                if (!pos || pos.dateKey !== dateKey) return null;
-                const top = pos.minutes * scale;
-                const height = taskDurationMinutes(task) * scale;
+                const seg = task._segment;
+                if (!seg) return null;
+                const segStart = new Date(seg.segmentStart);
+                const segEnd = new Date(seg.segmentEnd);
+                const top = minutesOfDay(segStart.toISOString(), timeZone) * scale;
+                const height = Math.max((segEnd.getTime() - segStart.getTime()) / 60_000 * scale, 28);
+                const columnLeft = getTaskColumnLeft(task._overlapColumn ?? 0, task._overlapTotalColumns ?? 1);
+                const columnWidth = getTaskColumnWidth(task._overlapTotalColumns ?? 1);
+
                 return (
                   <CalendarTaskCard
-                    key={task._id}
+                    key={`${task._id}-${seg.dateKey}`}
                     task={task}
                     top={top}
                     height={height}
-                    dateKey={dateKey}
+                    dateKey={seg.dateKey}
+                    columnIndex={task._overlapColumn ?? 0}
+                    totalColumns={task._overlapTotalColumns ?? 1}
+                    columnLeft={columnLeft}
+                    columnWidth={columnWidth}
                     onDragStart={onDragStart}
                     onEdit={onEdit}
                     onToggle={onToggle}
@@ -194,6 +223,8 @@ export function Timeline({
                     timeZone={timeZone}
                     timeFormat={timeFormat}
                     selected={dateKey === selectedDate}
+                    isSegment={Boolean(seg.isFirst === false || seg.isLast === false || seg.isMiddle === true)}
+                    segmentInfo={seg}
                   />
                 );
               })}
@@ -256,15 +287,4 @@ export function Timeline({
     if (offsetY < 0 || offsetY > rect.height) return null;
     return Math.floor(offsetY / scale);
   }
-}
-
-function useMemoByDate(tasks, timeZone) {
-  const map = new Map();
-  for (const task of tasks) {
-    const pos = taskPosition(task, timeZone);
-    if (!pos) continue;
-    if (!map.has(pos.dateKey)) map.set(pos.dateKey, []);
-    map.get(pos.dateKey).push(task);
-  }
-  return map;
 }

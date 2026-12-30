@@ -29,7 +29,10 @@ export function ExistingTaskSelector({
         const all = taskRes.data || [];
         setTasks(
           all.filter(
-            (t) => t.status !== "completed" && t.status !== "archived"
+            (t) =>
+              t.status !== "completed" &&
+              t.status !== "archived" &&
+              !(t.scheduledStart && t.scheduledEnd)
           )
         );
         setCategories(catRes.data || []);
@@ -74,9 +77,9 @@ export function ExistingTaskSelector({
             <h2 style={{ margin: 0, fontSize: 20, fontFamily: "'Playfair Display', serif", fontWeight: 500 }}>
               Add existing task
             </h2>
-            <p style={{ margin: 0, fontSize: 10, color: "#92958a" }}>
-              Select tasks to schedule on {dateKey}. Already scheduled tasks keep their position.
-            </p>
+              <p style={{ margin: 0, fontSize: 10, color: "#92958a" }}>
+                Select tasks to schedule on {dateKey}. Tasks already scheduled with both start and end times are hidden.
+              </p>
           </div>
           <button type="button" className="icon-button" onClick={onClose} style={{ marginLeft: "auto", padding: 4 }}>
             <X size={18} stroke="#777d70" />
@@ -117,7 +120,7 @@ export function ExistingTaskSelector({
           ) : (
             <div style={{ display: "grid", gap: 0, borderTop: "1px solid #eeeee8" }}>
               {filtered.map((task) => {
-                const already = Boolean(task.scheduledStart);
+                const already = Boolean(task.scheduledStart && task.scheduledEnd);
                 const sel = isSelected(task._id);
                 return (
                   <label

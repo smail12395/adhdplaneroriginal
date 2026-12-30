@@ -13,7 +13,9 @@ import {
   formatTime,
   taskDurationMinutes,
   minutesOfDay,
-  utcForLocal
+  utcForLocal,
+  isSameDay,
+  overlaps
 } from "../../lib/calendarUtils.js";
 import { api } from "../../lib/api.js";
 import { notify } from "../../lib/toast.js";
@@ -26,6 +28,10 @@ export function CalendarTaskCard({
   top,
   height,
   dateKey,
+  columnIndex,
+  totalColumns,
+  columnLeft,
+  columnWidth,
   onDragStart,
   onEdit,
   onToggle,
@@ -33,12 +39,15 @@ export function CalendarTaskCard({
   onResizeEnd,
   timeZone,
   timeFormat,
-  selected = false
+  selected = false,
+  isSegment = false,
+  segmentInfo
 }) {
   const navigate = useNavigate();
   const user = useAuthStore((state) => state.user);
   const accent = user?.preferences?.accentColor || "#71886d";
   const cardRef = useRef(null);
+  const scaleRef = useRef(1);
   const [resizeHeight, setResizeHeight] = useState(null);
   const [resizing, setResizing] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -55,11 +64,17 @@ export function CalendarTaskCard({
     : "";
   const categoryColor = defaultCategoryColor(task.category, accent);
   const isComplete = task.status === "completed";
+  const originalId = segmentInfo?.originalTaskId ?? task._id;
+
+  const cardWidth = columnWidth ?? "100%";
+  const cardLeft = columnLeft ?? "0%";
+  const isMultiDay = isSegment || (task._segment && (task._segment.isMiddle || task._segment.isFirst || task._segment.isLast));
 
   const cardStyle = {
     position: "absolute",
-    left: "6px",
-    right: "6px",
+    left: cardLeft,
+    right: cardWidth === "100%" ? undefined : "auto",
+    width: cardWidth,
     top: `${top}px`,
     height: `${Math.max(resizeHeight ?? height, 28)}px`,
     borderRadius: 10,
@@ -74,7 +89,8 @@ export function CalendarTaskCard({
       "0 2px 8px rgba(31, 35, 29, 0.08), 0 1px 2px rgba(31, 35, 29, 0.06)",
     transition: resizing || dragging ? "none" : "transform 0.12s ease, box-shadow 0.12s ease, border-color 0.12s ease",
     userSelect: "none",
-    WebkitUserSelect: "none"
+    WebkitUserSelect: "none",
+    borderLeft: totalColumns > 1 ? `3px solid ${categoryColor}` : `1px solid ${isComplete ? "#d8dcd3" : categoryColor}`
   };
 
   useEffect(() => {
@@ -110,7 +126,14 @@ export function CalendarTaskCard({
     if ((dx > DRAG_THRESHOLD_PX || dy > DRAG_THRESHOLD_PX) && !dragging) {
       setDragging(true);
       setDragMode("move");
-      onDragStart(task, "move");
+      const pos = {
+        dateKey: segmentInfo?.dateKey ?? dateKey,
+        minutes: top / scaleRef.current,
+        start: new Date(task.scheduledStart),
+        end: task.scheduledEnd ? new Date(task.scheduledEnd) : null,
+        duration
+      };
+      onDragStart(task, "move", pos);
       document.body.style.cursor = "grabbing";
     }
   }
@@ -170,7 +193,7 @@ export function CalendarTaskCard({
       clearTimeout(clickTimeout.current);
       clickTimeout.current = null;
     }
-    onToggle(task._id);
+    onToggle(originalId);
   }
 
   function handleEditClick(event) {
@@ -189,11 +212,11 @@ export function CalendarTaskCard({
       clickTimeout.current = null;
     }
     if (!window.confirm("Delete this task?")) return;
-    onDelete(task._id);
+    onDelete(originalId);
   }
 
   function handleFocus() {
-    navigate(`/focus?task=${task._id}`);
+    navigate(`/focus?task=${originalId}`);
   }
 
   function startResize(event, edge) {
@@ -234,13 +257,13 @@ export function CalendarTaskCard({
         const newStartMin = Math.min(Math.max(minutes, 0), endMin - 15);
         const newStart = utcForLocal(dateKey, Math.floor(newStartMin / 60), newStartMin % 60, timeZone);
         if (newStart <= new Date(task.scheduledEnd)) {
-          onResizeEnd(task._id, { scheduledStart: newStart.toISOString() });
+          onResizeEnd(originalId, { scheduledStart: newStart.toISOString() });
         }
       } else {
         const newEndMin = Math.max(minutes, startMin + 15);
         const newEnd = utcForLocal(dateKey, Math.floor(newEndMin / 60), newEndMin % 60, timeZone);
         if (newEnd > new Date(task.scheduledStart)) {
-          onResizeEnd(task._id, { scheduledEnd: newEnd.toISOString() });
+          onResizeEnd(originalId, { scheduledEnd: newEnd.toISOString() });
         }
       }
     };
@@ -253,8 +276,8 @@ export function CalendarTaskCard({
     <div
       ref={cardRef}
       style={cardStyle}
-      className="calendar-task-card"
-      data-task={task._id}
+      className={`calendar-task-card ${isMultiDay ? "multi-day-segment" : ""}`}
+      data-task={originalId}
       onPointerDown={handleBodyPointerDown}
       onPointerEnter={(e) => {
         if (resizing || dragging) return;
