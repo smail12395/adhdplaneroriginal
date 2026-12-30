@@ -47,6 +47,7 @@ const taskSchema = new mongoose.Schema({
 taskSchema.index({ userId: 1, status: 1, dueDate: 1, updatedAt: -1 });
 taskSchema.index({ userId: 1, updatedAt: -1 });
 taskSchema.index({ userId: 1, parentTaskId: 1, status: 1 });
+taskSchema.index({ userId: 1, scheduledStart: 1 });
 taskSchema.index(
   { userId: 1, seriesId: 1, occurrenceDate: 1 },
   {

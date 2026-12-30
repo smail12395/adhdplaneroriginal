@@ -1,5 +1,6 @@
 import { User } from "../models/User.js";
 import { Task } from "../models/Task.js";
+import { Notification } from "../models/Notification.js";
 import { RefreshToken } from "../models/RefreshToken.js";
 import { authService } from "./authService.js";
 import {
@@ -102,6 +103,7 @@ export const userService = {
 
   async deleteMe(userId) {
     await Task.deleteMany({ userId });
+    await Notification.deleteMany({ user: userId });
     await RefreshToken.deleteMany({ userId });
     await User.findByIdAndDelete(userId);
   }

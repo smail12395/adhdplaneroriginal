@@ -14,6 +14,7 @@ import Calendar from "./pages/Calendar.jsx";
 import DailyPlanner from "./pages/DailyPlanner.jsx";
 import WeeklyPlanner from "./pages/WeeklyPlanner.jsx";
 import { ToastHost } from "./components/ToastHost.jsx";
+import { NotificationInitializer } from "./components/NotificationInitializer.jsx";
 
 function ResponsiveDesign() {
   return (
@@ -138,6 +139,7 @@ export default function App() {
     <BrowserRouter>
       <ResponsiveDesign />
       <ToastHost />
+      <NotificationInitializer />
       <AuthErrorBoundary>
         <Routes>
           <Route path="/login" element={<GuestRoute><Login /></GuestRoute>} />

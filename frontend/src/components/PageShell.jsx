@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { CalendarDays, Inbox, LayoutDashboard, ListTodo, Timer, UserRound, Wind, Menu, X, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import "./navigation.css";
+import { NotificationBell } from "./NotificationBell.jsx";
 
 const destinations = [
   ["/", "Overview", LayoutDashboard],
@@ -109,6 +110,7 @@ export function PageShell({ title, children, headerActions }) {
           <Brand />
         </>}
         <div className="workspace-breadcrumb"><span>Workspace / </span>{title}</div>
+        <NotificationBell />
         {headerActions && <div className="workspace-actions">{headerActions}</div>}
       </header>
       <div className="page-wrap">{children}</div>

@@ -8,6 +8,17 @@ import {
   taskListQuerySchema
 } from "@adhd-planner/core";
 import { taskRepository } from "../repositories/taskRepository.js";
+import { reminderService } from "./notificationService.js";
+
+async function syncRemindersAfterTaskChange(userId, task, series = false) {
+  try {
+    if (series) await reminderService.syncDaily(userId);
+    else await reminderService.syncTask(userId, task);
+  } catch (error) {
+    // The task has already been saved. A later daily sync can recover the reminder.
+    console.error("Task reminder synchronization failed", error);
+  }
+}
 
 function escapeRegex(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -70,7 +81,7 @@ export const taskService = {
   async create(input, userId) {
     const data = createTaskSchema.parse(input);
     if (data.status === "completed") data.completedAt = new Date();
-    return taskRepository.create({
+    const task = await taskRepository.create({
       ...data,
       userId,
       dueDate: data.dueDate ? new Date(data.dueDate) : null,
@@ -90,6 +101,8 @@ export const taskService = {
           }
         : undefined
     });
+    await syncRemindersAfterTaskChange(userId, task);
+    return task;
   },
 
   async getById(id, userId) {
@@ -142,10 +155,13 @@ export const taskService = {
       const templateId = existing.seriesId || existing._id;
       await taskRepository.update(templateId, userId, data);
       await taskRepository.updateSeries(templateId, userId, data);
+      await syncRemindersAfterTaskChange(userId, null, true);
       return taskRepository.getById(id, userId);
     }
 
-    return taskRepository.update(id, userId, data);
+    const task = await taskRepository.update(id, userId, data);
+    await syncRemindersAfterTaskChange(userId, task);
+    return task;
   },
 
   async remove(id, userId) {
@@ -178,7 +194,7 @@ export const taskService = {
     const data = rescheduleSchema.parse(input);
     const task = await taskRepository.getById(id, userId);
     if (!task) return null;
-    return taskRepository.update(id, userId, {
+    const updated = await taskRepository.update(id, userId, {
       dueDate: data.dueDate ? new Date(data.dueDate) : null,
       scheduledStart: data.scheduledStart
         ? new Date(data.scheduledStart)
@@ -187,6 +203,8 @@ export const taskService = {
         ? new Date(data.scheduledEnd)
         : null
     });
+    await syncRemindersAfterTaskChange(userId, updated);
+    return updated;
   },
 
   async generateRecurring(input, userId, timeZone) {

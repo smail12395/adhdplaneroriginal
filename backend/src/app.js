@@ -13,6 +13,7 @@ import plannerRoutes from "./routes/plannerRoutes.js";
 import inboxRoutes from "./routes/inboxRoutes.js";
 import timeBlockRoutes from "./routes/timeBlockRoutes.js";
 import focusRoutes from "./routes/focusRoutes.js";
+import notificationRoutes from "./routes/notificationRoutes.js";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler.js";
 import { requestContext } from "./middleware/requestContextMiddleware.js";
 
@@ -40,6 +41,7 @@ app.get(["/favicon.ico", "/favicon.png"], (_req, res) => res.status(204).end());
 app.use("/api/v1/health", healthRoutes);
 app.use("/api/v1/auth", authRoutes);
 app.use("/api/v1/users", userRoutes);
+app.use("/api/v1/notifications", notificationRoutes);
 app.use("/api/v1/planner", plannerRoutes);
 app.use("/api/v1/inbox", inboxRoutes);
 app.use("/api/v1/focus-sessions", focusRoutes);

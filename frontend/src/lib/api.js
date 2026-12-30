@@ -1,4 +1,4 @@
-const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/+$/, "");
+const API_BASE = (import.meta.env?.VITE_API_BASE_URL ?? "").replace(/\/+$/, "");
 
 // Tokens live in module memory (not localStorage) so they are not trivially
 // readable by third-party scripts. The browser also receives an HttpOnly
@@ -143,7 +143,11 @@ async function request(path, options = {}) {
     throw error;
   }
 
-  return parseResponse(response);
+  const result = await parseResponse(response);
+  if (typeof window !== "undefined" && /^\/tasks(?:\/|$)/.test(path) && options.method && options.method !== "GET") {
+    window.dispatchEvent(new Event("planner-tasks-changed"));
+  }
+  return result;
 }
 
 async function refreshAccessToken() {
@@ -188,6 +192,15 @@ function queryString(query = {}) {
 }
 
 export const api = {
+  syncNotifications: () => request("/notifications/sync-daily", { method: "POST" }),
+  getNotifications: (limit = 30) => request(`/notifications${queryString({ limit })}`),
+  getUnreadCount: () => request("/notifications/unread-count"),
+  readNotifications: ids => request("/notifications/read", {
+    method: "PATCH", body: JSON.stringify({ ids })
+  }),
+  setNotificationPreference: notifications => request("/notifications/preferences", {
+    method: "PATCH", body: JSON.stringify({ notifications })
+  }),
   getFocusSessions: (limit = 20) => request(`/focus-sessions${queryString({ limit })}`),
   createFocusSession: (session) => request("/focus-sessions", {
     method: "POST",
