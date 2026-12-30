@@ -1,4 +1,4 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { useTaskDragHandle } from "../../hooks/useTaskDragHandle.js";
 import { useNavigate } from "react-router-dom";
 import {
@@ -14,6 +14,7 @@ import {
 } from "../../lib/calendarUtils.js";
 import { taskPaintStyle } from "../../lib/taskPaint.js";
 import { taskPaint } from "@adhd-planner/core";
+import { resizeSchedule } from "../../lib/calendarResize.js";
 
 export function CalendarTaskCard({
   task,
@@ -38,7 +39,9 @@ export function CalendarTaskCard({
 }) {
   const navigate = useNavigate();
   const cardRef = useRef(null);
-  const [resizeHeight, setResizeHeight] = useState(null);
+  const resizeCleanup = useRef(null);
+  useEffect(() => () => resizeCleanup.current?.(), []);
+  const [resizePreview, setResizePreview] = useState(null);
   const [resizing, setResizing] = useState(false);
 
   const duration = taskDurationMinutes(task);
@@ -61,8 +64,8 @@ export function CalendarTaskCard({
     left: cardLeft,
     right: cardWidth === "100%" ? undefined : "auto",
     width: cardWidth,
-    top: `${top}px`,
-    height: `${Math.max(resizeHeight ?? height, 28)}px`,
+    top: `${resizePreview?.top ?? top}px`,
+    height: `${Math.max(resizePreview?.height ?? height, 28)}px`,
     borderRadius: 10,
     ...taskPaintStyle(task),
     borderWidth: 1,
@@ -100,60 +103,64 @@ export function CalendarTaskCard({
   }
 
   function startResize(event, edge) {
+    if (event.button !== 0) return;
     event.stopPropagation();
     event.preventDefault();
+    resizeCleanup.current?.();
     const column = cardRef.current.closest(".day-column");
     if (!column) return;
     const rect = column.getBoundingClientRect();
     const dayMinutes = Number(column.dataset.dayMinutes) || 1440;
     const dayStart = Number(column.dataset.startMs);
+    if (!rect.height || !Number.isFinite(dayStart)) return;
     const scale = rect.height / dayMinutes;
-    const startMin = (new Date(task.scheduledStart).getTime() - dayStart) / 60000;
-    const endMin = (new Date(task.scheduledEnd).getTime() - dayStart) / 60000;
+    const pointerId = event.pointerId;
+    const initialY = event.clientY;
+    const previousUserSelect = document.body.style.userSelect;
+    const initial = { start: task.scheduledStart, end: task.scheduledEnd, dayStart, dayMinutes, edge };
+    function calculate(clientY) {
+      const endpoint = new Date(edge === "top" ? initial.start : initial.end).getTime();
+      const delta = Math.round((clientY - initialY) / scale / 5) * 5;
+      return resizeSchedule({ ...initial, minute: (endpoint - dayStart) / 60000 + delta });
+    }
     setResizing(true);
     document.body.style.userSelect = "none";
 
     const onMove = (ev) => {
-      const offsetY = ev.clientY - rect.top;
-      const minutes = Math.round(offsetY / scale);
-      if (edge === "top") {
-        const newStart = Math.min(Math.max(minutes, 0), endMin - 15);
-        setResizeHeight((endMin - newStart) * scale);
-      } else {
-        const newEnd = Math.min(dayMinutes, Math.max(minutes, startMin + 15));
-        setResizeHeight((newEnd - startMin) * scale);
-      }
+      if (ev.pointerId !== pointerId) return;
+      if (Math.abs(ev.clientY - initialY) < 3) return;
+      const result = calculate(ev.clientY);
+      if (result) setResizePreview({ top: result.topMinutes * scale, height: result.heightMinutes * scale });
     };
 
-    const onUp = (ev) => {
-      const suppressClick = e => { e.preventDefault(); e.stopImmediatePropagation(); };
-      window.addEventListener("click", suppressClick, true);
-      setTimeout(() => window.removeEventListener("click", suppressClick, true), 250);
+    const cleanup = (updateState = true) => {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
-      setResizing(false);
-      setResizeHeight(null);
-      document.body.style.userSelect = "";
-      const offsetY = ev.clientY - rect.top;
-      const minutes = Math.round(offsetY / scale);
-
-      if (edge === "top") {
-        const newStartMin = Math.min(Math.max(minutes, 0), endMin - 15);
-        const newStart = new Date(dayStart + newStartMin * 60000);
-        if (newStart <= new Date(task.scheduledEnd)) {
-          onResizeEnd(originalId, { scheduledStart: newStart.toISOString() });
-        }
-      } else {
-        const newEndMin = Math.min(dayMinutes, Math.max(minutes, startMin + 15));
-        const newEnd = new Date(dayStart + newEndMin * 60000);
-        if (newEnd > new Date(task.scheduledStart)) {
-          onResizeEnd(originalId, { scheduledEnd: newEnd.toISOString() });
-        }
+      window.removeEventListener("pointercancel", onCancel);
+      window.removeEventListener("blur", onCancel);
+      if (updateState === true) {
+        setResizing(false);
+        setResizePreview(null);
       }
+      document.body.style.userSelect = previousUserSelect;
+      resizeCleanup.current = null;
+    };
+    const onCancel = (ev) => {
+      if (ev.type === "pointercancel" && ev.pointerId !== pointerId) return;
+      cleanup();
+    };
+    const onUp = (ev) => {
+      if (ev.pointerId !== pointerId) return;
+      const result = Math.abs(ev.clientY - initialY) >= 3 ? calculate(ev.clientY) : null;
+      cleanup();
+      if (result?.patch) onResizeEnd(originalId, result.patch);
     };
 
     window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp, { once: true });
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onCancel);
+    window.addEventListener("blur", onCancel);
+    resizeCleanup.current = () => cleanup(false);
   }
 
   return (
@@ -163,8 +170,7 @@ export function CalendarTaskCard({
       className={`calendar-task-card task-painted ${isBeingDragged ? "being-dragged" : ""} ${isMultiDay ? "multi-day-segment" : ""}`}
       data-task={originalId}
       onPointerDown={e => dragHandle.onPointerDown(e, task, {
-        segmentStart: segmentInfo?.segmentStart,
-        segmentMinute: segmentInfo?.segmentStart ? minutesOfDay(segmentInfo.segmentStart, timeZone) : 0
+        segmentStart: segmentInfo?.segmentStart
       })}
       onDoubleClick={e => {
         if (!e.target.closest("[data-action], .resize-handle") && !dragHandle.wasDragged()) onEdit(task);
@@ -308,6 +314,7 @@ export function CalendarTaskCard({
           bottom: 0,
           height: 6,
           cursor: "ns-resize",
+          touchAction: "none",
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
@@ -328,6 +335,7 @@ export function CalendarTaskCard({
           top: 0,
           height: 6,
           cursor: "ns-resize",
+          touchAction: "none",
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
