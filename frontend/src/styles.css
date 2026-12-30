@@ -795,6 +795,10 @@ textarea:focus-visible{
   margin-block: 6px;
 }
 .top-three-list > .task-painted span { color: inherit; }
+.top-three-list > .task-painted { background: var(--task-bg); color: var(--task-ink); }
+:root[data-theme="dark"] .top-three-list > .task-painted {
+  background: var(--task-dark-bg); color: var(--task-dark-ink);
+}
 :root[data-theme="dark"] .task-painted {
   background: var(--task-dark-bg);
   color: var(--task-dark-ink);
