@@ -19,6 +19,7 @@ export function TaskList({ tasks, onToggle, onEdit, onDelete, onStageChange, emp
             </span>
           </div>
           <span className={`priority ${task.priority}`}>{task.priority}</span>
+          <div className="task-row-actions">
           {onStageChange && (
             <select
               className="input stage-select"
@@ -35,6 +36,7 @@ export function TaskList({ tasks, onToggle, onEdit, onDelete, onStageChange, emp
           )}
           {onEdit && <button className="icon-button" onClick={() => onEdit(task)} aria-label="Edit task"><Pencil size={15} /></button>}
           {onDelete && <button className="icon-button" onClick={() => onDelete(task)} aria-label="Delete task"><Trash2 size={15} /></button>}
+          </div>
         </div>
       ))}
     </div>

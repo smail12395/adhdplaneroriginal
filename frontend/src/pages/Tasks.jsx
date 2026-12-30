@@ -1,10 +1,28 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import "./tasks-responsive.css";
 import { Plus, Search } from "lucide-react";
 import { PageShell } from "../components/PageShell.jsx";
 import { TaskForm } from "../components/TaskForm.jsx";
 import { TaskList } from "../components/TaskList.jsx";
 import { api } from "../lib/api.js";
 import { notify } from "../lib/toast.js";
+
+function TaskDialog({ initial, onSubmit, onClose }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    const dialog = ref.current;
+    dialog.showModal();
+    return () => { if (dialog.open) dialog.close(); };
+  }, []);
+  return <dialog ref={ref} className="tasks-dialog" onCancel={onClose}
+    onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
+    <div className="tasks-dialog-content">
+      <h2>{initial ? "Edit task" : "Create task"}</h2>
+      <TaskForm initial={initial || {}} submitLabel={initial ? "Update task" : "Create task"}
+        onSubmit={onSubmit} onCancel={onClose} />
+    </div>
+  </dialog>;
+}
 
 const STATUS_VALUE = {
   all: undefined,
@@ -32,6 +50,7 @@ export default function Tasks() {
   const [error, setError] = useState("");
   const [categories, setCategories] = useState([]);
   const [categoriesLoaded, setCategoriesLoaded] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(() => window.matchMedia("(min-width: 768px)").matches);
 
   async function load() {
     setLoading(true);
@@ -125,6 +144,7 @@ export default function Tasks() {
 
   return (
     <PageShell active="Tasks" title="Tasks">
+      <div className="tasks-page">
       <section className="welcome-row planning-heading">
         <div>
           <div className="eyebrow">KEEP THE LIST CLEAR</div>
@@ -138,21 +158,26 @@ export default function Tasks() {
 
       {error && <div className="notice error">{error}</div>}
 
-      <div className="planning-toolbar task-toolbar" style={{ flexWrap: "wrap", alignItems: "center", gap: 10 }}>
+      <div className="task-toolbar">
         <div style={{ position: "relative", flex: 1, minWidth: 200 }}>
           <Search size={13} style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", color: "#92958a" }} />
           <input
             className="input"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => { setSearch(e.target.value); setPage(1); }}
             placeholder="Search title or description"
             style={{ paddingLeft: 32, minWidth: 0, flex: 1 }}
           />
         </div>
+        <details className="task-filter-details" open={filtersOpen}
+          onToggle={e => setFiltersOpen(e.currentTarget.open)}>
+          <summary>Filter and sort</summary>
+          <div className="task-filter-grid">
         <select
           className="input"
           value={priority}
-          onChange={(e) => setPriority(e.target.value)}
+          aria-label="Priority"
+          onChange={(e) => { setPriority(e.target.value); setPage(1); }}
           style={{ minWidth: 110 }}
         >
           <option value="">All priorities</option>
@@ -163,7 +188,8 @@ export default function Tasks() {
         <select
           className="input"
           value={category}
-          onChange={(e) => setCategory(e.target.value)}
+          aria-label="Category"
+          onChange={(e) => { setCategory(e.target.value); setPage(1); }}
           style={{ minWidth: 150 }}
           disabled={!categoriesLoaded}
         >
@@ -176,26 +202,31 @@ export default function Tasks() {
           className="input"
           type="date"
           value={dueFrom}
-          onChange={(e) => setDueFrom(e.target.value)}
+          aria-label="Due from"
+          onChange={(e) => { setDueFrom(e.target.value); setPage(1); }}
           style={{ minWidth: 130 }}
         />
         <input
           className="input"
           type="date"
           value={dueTo}
-          onChange={(e) => setDueTo(e.target.value)}
+          aria-label="Due through"
+          onChange={(e) => { setDueTo(e.target.value); setPage(1); }}
           style={{ minWidth: 130 }}
         />
         <select
           className="input"
           value={sort}
-          onChange={(e) => setSort(e.target.value)}
+          aria-label="Sort by"
+          onChange={(e) => { setSort(e.target.value); setPage(1); }}
           style={{ minWidth: 150 }}
         >
           <option value="updatedAt">Recently updated</option>
           <option value="dueDate">Due date</option>
           <option value="priority">Priority</option>
         </select>
+          </div>
+        </details>
       </div>
 
       <div className="task-count">All task count: {meta.total}</div>
@@ -212,23 +243,15 @@ export default function Tasks() {
           <button
             key={value}
             className={stage === value ? "choice selected" : "choice"}
-            onClick={() => setStage(value)}
+            onClick={() => { setStage(value); setPage(1); }}
           >
             {label}
           </button>
         ))}
       </div>
 
-      {showForm && (
-        <section className="panel task-form-panel">
-          <TaskForm
-            initial={editing || {}}
-            submitLabel={editing ? "Update task" : "Create task"}
-            onSubmit={saveTask}
-            onCancel={() => { setEditing(null); setShowForm(false); }}
-          />
-        </section>
-      )}
+      {showForm && <TaskDialog key={editing?._id || "new"} initial={editing} onSubmit={saveTask}
+        onClose={() => { setEditing(null); setShowForm(false); }} />}
 
       {!loading && meta.totalPages > 1 && (
         <div className="pagination">
@@ -252,6 +275,7 @@ export default function Tasks() {
           />
         </section>
       )}
+      </div>
     </PageShell>
   );
 }

@@ -40,11 +40,12 @@ export default function WeeklyPlanner() {
   ]);
   const dateKeys = week.days.map((d) => d.key);
 
-  const scrollToToday = useTodayScroll({ dateKeys, timeZone });
+  const scrollToToday = useTodayScroll({ dateKeys, timeZone, enabled: !loading });
 
   function handleTodayClick() {
     const t = todayKey(timeZone);
     if (!dateKeys.includes(t)) {
+      scrollToToday();
       goToday();
       return;
     }
@@ -68,7 +69,7 @@ export default function WeeklyPlanner() {
         </div>
         <div className="week-controls" style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <button className="icon-button" onClick={prevWeek} aria-label="Previous week"><ChevronLeft size={16} /></button>
-          <button className="primary-button" style={{ fontSize: 11, padding: "6px 10px" }} onClick={goToday}>This week</button>
+        <button className="primary-button" style={{ fontSize: 11, padding: "6px 10px" }} onClick={handleTodayClick}>This week</button>
           <button className="icon-button" onClick={nextWeek} aria-label="Next week"><ChevronRight size={16} /></button>
         </div>
       </section>
@@ -80,7 +81,7 @@ export default function WeeklyPlanner() {
         dateKey={selectedDate}
         timeZone={timeZone}
         onNavigate={(delta) => navigate(delta, "week")}
-        onToday={goToday}
+        onToday={handleTodayClick}
         onAddTask={() => openCreateEditor({ dateKey: selectedDate })}
         onAddExisting={() => openSelectorModal({ dateKey: selectedDate })}
         locale={user?.locale || "en-US"}
@@ -141,7 +142,6 @@ export default function WeeklyPlanner() {
             await calendar.createTask(payload);
           }
           closeEditor();
-          setTimeout(() => scrollToToday(), 0);
         }}
         onClose={closeEditor}
       />

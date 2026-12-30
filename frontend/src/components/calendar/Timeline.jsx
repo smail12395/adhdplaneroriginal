@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef, useMemo } from "react";
+import { useEffect, useState, useMemo } from "react";
 import { useAuthStore } from "../../store/authStore.js";
 import {
   formatTime,
@@ -43,21 +43,23 @@ export function Timeline({
   const [hourHeight, setHourHeight] = useState(
     window.innerWidth < 650 ? HOUR_HEIGHT_MOBILE : HOUR_HEIGHT_DESKTOP
   );
-  const [nowMinutes, setNowMinutes] = useState(null);
-  const scaleRef = useRef(hourHeight / 60);
+  const [nowMinutes, setNowMinutes] = useState(() => currentMinutesInZone(timeZone));
+
 
   useEffect(() => {
-    setHourHeight(window.innerWidth < 650 ? HOUR_HEIGHT_MOBILE : HOUR_HEIGHT_DESKTOP);
-    scaleRef.current = hourHeight / 60;
+    const query = window.matchMedia("(max-width: 649px)");
+    const resize = () => setHourHeight(query.matches ? HOUR_HEIGHT_MOBILE : HOUR_HEIGHT_DESKTOP);
+    resize();
+    query.addEventListener("change", resize);
 
     const interval = setInterval(() => {
       setNowMinutes(currentMinutesInZone(timeZone));
     }, 60_000);
     setNowMinutes(currentMinutesInZone(timeZone));
-    return () => clearInterval(interval);
+    return () => { clearInterval(interval); query.removeEventListener("change", resize); };
   }, [timeZone]);
 
-  const scale = scaleRef.current;
+  const scale = hourHeight / 60;
   const dayHeight = 24 * hourHeight;
   const today = todayKey(timeZone);
 
@@ -83,16 +85,11 @@ export function Timeline({
 
   function currentMinutesInZone(zone) {
     try {
-      const parts = new Date().toLocaleString("en-US", {
-        timeZone: zone,
-        hour12: false,
-        hour: "2-digit",
-        minute: "2-digit",
-        second: "2-digit"
-      });
-      const [time] = parts.split(", ");
-      const [h, m] = time.split(":").map(Number);
-      return h * 60 + m;
+      const parts = new Intl.DateTimeFormat("en-GB", {
+        timeZone: zone, hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+      }).formatToParts(new Date());
+      return Number(parts.find(p => p.type === "hour").value) * 60 +
+        Number(parts.find(p => p.type === "minute").value);
     } catch {
       return null;
     }

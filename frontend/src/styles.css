@@ -716,6 +716,8 @@ textarea:focus-visible{
 :root[data-theme="dark"] .calendar-header{border-color:#3b4038}
 
 .timeline-wrap{display:flex;gap:0;min-height:520px}
+.day-block .day-heading{position:sticky;top:0;z-index:8}
+:root[data-theme="dark"] .day-block .day-heading{background:#272b26!important;color:#e8ebe3!important}
 .time-ruler{flex-shrink:0;width:56px;border-right:1px solid #ecece5;background:#fff;z-index:2}
 :root[data-theme="dark"] .time-ruler{background:#272b26;border-color:#3b4038}
 .ruler-row{height:56px;border-bottom:1px solid #f0f0eb;display:flex;align-items:center;justify-content:center;font-size:8.5px;color:#92958a;font-weight:700;letter-spacing:0.4px}
@@ -762,7 +764,7 @@ textarea:focus-visible{
   .day-column.today{background:transparent}
 }
 @media(max-width:650px){
-  .timeline-wrap{min-height:360px;overflow:auto}
+  .timeline-wrap{min-height:360px}
   .ruler-row{height:40px;font-size:8px}
   .calendar-header{flex-direction:column;align-items:flex-start;gap:10px}
   .calendar-header>div:first-child{width:100%;justify-content:space-between}
@@ -770,7 +772,7 @@ textarea:focus-visible{
   .month-weekdays>div{padding:7px}
 }
 @media(max-width:650px){
-  .timeline-wrap{min-height:360px;overflow:auto}
+  .timeline-wrap{min-height:360px}
   .ruler-row{height:40px;font-size:8px}
   .calendar-header{flex-direction:column;align-items:flex-start;gap:10px}
   .calendar-header>div:first-child{width:100%;justify-content:space-between}

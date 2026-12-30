@@ -107,6 +107,7 @@ function DayCell({
   return (
     <div
       style={style}
+      data-day={day.key}
       data-key={day.key}
       onPointerEnter={() => setHover(true)}
       onPointerLeave={() => setHover(false)}

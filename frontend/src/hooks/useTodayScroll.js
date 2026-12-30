@@ -1,47 +1,55 @@
-import { useCallback, useEffect } from "react";
+import { useCallback, useLayoutEffect, useRef } from "react";
 import { todayKey } from "../lib/calendarUtils.js";
+import { timelineScrollPosition } from "../lib/scrollPosition.js";
 
-function scrollContainer(element) {
-  let node = element.parentElement;
-  while (node && node !== document.documentElement) {
-    const style = window.getComputedStyle(node);
-    if (style.overflowY === "auto" || style.overflowY === "scroll") return node;
-    node = node.parentElement;
+function scrollParents(element) {
+  const parents = [];
+  for (let node = element.parentElement; node && node !== document.documentElement; node = node.parentElement) {
+    if (node === document.scrollingElement || node === document.body) continue;
+    const style = getComputedStyle(node);
+    if (/(auto|scroll|overlay)/.test(style.overflowY + " " + style.overflowX) &&
+        (node.scrollHeight > node.clientHeight || node.scrollWidth > node.clientWidth)) parents.push(node);
   }
-  return window;
+  return parents;
 }
 
 export function useTodayScroll({ dateKeys = [], timeZone, enabled = true }) {
-  const scrollToToday = useCallback((key = todayKey(timeZone)) => {
-    const el = document.querySelector(`[data-day="${key}"]`);
-    if (!el) return;
-    const nowLine = el.querySelector(".now-line");
-    let targetTop;
-    if (nowLine) {
-      const rect = nowLine.getBoundingClientRect();
-      targetTop = window.scrollY + rect.top - 140;
-    } else {
-      const rect = el.getBoundingClientRect();
-      targetTop = window.scrollY + rect.top;
+  const didScroll = useRef(false);
+  const pending = useRef(false);
+  const scrollToToday = useCallback((key = todayKey(timeZone), smooth = true) => {
+    const day = document.querySelector(`[data-day="${key}"]`);
+    if (!day) { if (smooth) pending.current = true; return false; }
+    pending.current = false;
+    const target = day.querySelector(".now-line") || day;
+    const behavior = smooth && !matchMedia("(prefers-reduced-motion: reduce)").matches ? "smooth" : "instant";
+    // Reveal the target inside each scrolling ancestor, from the inside out.
+    for (const parent of scrollParents(target)) {
+      const rect = target.getBoundingClientRect();
+      const box = parent.getBoundingClientRect();
+      parent.scrollTo({
+        ...timelineScrollPosition({ target: rect, container: box, scrollTop: parent.scrollTop,
+          scrollLeft: parent.scrollLeft, clientTop: parent.clientTop, clientLeft: parent.clientLeft,
+          clientHeight: parent.clientHeight, clientWidth: parent.clientWidth }),
+        behavior: "instant"
+      });
     }
-    const container = scrollContainer(el);
-    if (container === window) {
-      window.scrollTo({ top: Math.max(0, targetTop), behavior: "smooth" });
-      return;
-    }
-    const rect = el.getBoundingClientRect();
-    const containerRect = container.getBoundingClientRect();
-    container.scrollTo({
-      top: container.scrollTop + rect.top - containerRect.top - 140,
-      behavior: "smooth"
-    });
+    const rect = target.getBoundingClientRect();
+    const viewportHeight = window.visualViewport?.height || window.innerHeight;
+    window.scrollTo({ top: Math.max(0, window.scrollY + rect.top - viewportHeight / 3), behavior });
+    return true;
   }, [timeZone]);
 
-  useEffect(() => {
-    if (!enabled) return;
-    const today = todayKey(timeZone);
-    if (dateKeys.includes(today)) scrollToToday(today);
-  }, [dateKeys.join(","), timeZone, scrollToToday, enabled]);
+  const keys = dateKeys.join(",");
+  useLayoutEffect(() => {
+    if (!enabled || (didScroll.current && !pending.current) || !keys.split(",").includes(todayKey(timeZone))) return;
+    let second;
+    const first = requestAnimationFrame(() => {
+      second = requestAnimationFrame(() => {
+        if (scrollToToday(undefined, false)) didScroll.current = true;
+      });
+    });
+    return () => { cancelAnimationFrame(first); if (second) cancelAnimationFrame(second); };
+  }, [enabled, keys, timeZone, scrollToToday]);
 
   return scrollToToday;
 }

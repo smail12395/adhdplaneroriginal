@@ -76,7 +76,7 @@ export function PageShell({ title, children, headerActions }) {
       <NavLink key={path} to={path} end={path === "/"} className={({isActive}) => `workspace-link${isActive ? " current" : ""}`}
         aria-label={label} title={collapsed ? label : undefined} onClick={() => setDrawer(false)}>
         <Icon size={20} strokeWidth={1.8} aria-hidden="true" />
-        {!collapsed && <span>{label}</span>}
+        <span className="workspace-link-label">{label}</span>
         {collapsed && <span className="workspace-tooltip" aria-hidden="true">{label}</span>}
       </NavLink>)}
   </nav>;
@@ -92,7 +92,8 @@ export function PageShell({ title, children, headerActions }) {
       {!collapsed && <div className="workspace-caption">WORKSPACE</div>}
       {nav}
     </aside>}
-    {mobile && drawer && <div className="workspace-overlay" onClick={() => setDrawer(false)}>
+    {mobile && <div className={`workspace-overlay${drawer ? " is-open" : ""}`} aria-hidden={!drawer}
+      inert={!drawer ? "" : undefined} onClick={() => setDrawer(false)}>
       <aside ref={drawerRef} className="workspace-drawer" role="dialog" aria-modal="true" aria-label="Navigation" onClick={e => e.stopPropagation()}>
         <div className="workspace-drawer-head"><Brand />
           <button ref={closeRef} className="workspace-toggle" onClick={() => setDrawer(false)} aria-label="Close navigation"><X size={22} /></button>

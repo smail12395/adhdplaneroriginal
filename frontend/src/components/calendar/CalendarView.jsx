@@ -17,6 +17,7 @@ export function CalendarView({ user, view = "week", initialDate }) {
 
   const {
     tasks,
+    loading,
     tasksForDate,
     selectedDate,
     calendarView,
@@ -55,13 +56,16 @@ export function CalendarView({ user, view = "week", initialDate }) {
       ? weekDays(selectedDate, timeZone, calendar.firstDayOfWeek).days.map((d) => d.key)
       : calendarView === "day"
       ? [selectedDate]
+      : selectedDate.slice(0, 7) === todayKey(timeZone).slice(0, 7)
+      ? [todayKey(timeZone)]
       : [];
 
-  const scrollToToday = useTodayScroll({ dateKeys, timeZone });
+  const scrollToToday = useTodayScroll({ dateKeys, timeZone, enabled: !loading });
 
   function handleTodayClick() {
     const t = todayKey(timeZone);
     if (!dateKeys.includes(t)) {
+      scrollToToday();
       goToday();
       return;
     }
@@ -76,7 +80,7 @@ export function CalendarView({ user, view = "week", initialDate }) {
         timeZone={timeZone}
         onViewChange={setView}
         onNavigate={(delta) => navigate(delta, calendarView === "month" ? "month" : calendarView === "week" ? "week" : "day")}
-        onToday={goToday}
+        onToday={handleTodayClick}
         onAddTask={() => openCreateEditor({ dateKey: selectedDate })}
         onAddExisting={() => openSelectorModal({ dateKey: selectedDate })}
         locale={locale}
@@ -135,7 +139,6 @@ export function CalendarView({ user, view = "week", initialDate }) {
             await createTask(payload);
           }
           closeEditor();
-          setTimeout(() => scrollToToday(), 0);
         }}
         onClose={closeEditor}
       />
