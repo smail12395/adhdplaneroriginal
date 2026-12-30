@@ -171,18 +171,10 @@ export const taskRepository = {
   },
 
   async listCategories(userId) {
-    try {
-      const categories = await Task.distinct("category", {
-        userId,
-        category: { $nin: [null, ""] }
-      });
-      return Array.isArray(categories) ? categories : [];
-    } catch (err) {
-      console.error("[taskRepository.listCategories]", {
-        message: err.message,
-        userId
-      });
-      return [];
-    }
+    const categories = await Task.distinct("category", {
+      userId,
+      category: { $nin: [null, ""] }
+    });
+    return Array.isArray(categories) ? categories : [];
   }
 };

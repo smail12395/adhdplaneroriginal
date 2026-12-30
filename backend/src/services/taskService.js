@@ -166,6 +166,10 @@ export const taskService = {
     });
   },
 
+  async listCategories(userId) {
+    return taskRepository.listCategories(userId);
+  },
+
   async reschedule(id, input, userId) {
     const data = rescheduleSchema.parse(input);
     const task = await taskRepository.getById(id, userId);

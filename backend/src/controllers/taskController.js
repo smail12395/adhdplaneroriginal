@@ -77,7 +77,7 @@ export const taskController = {
   },
 
   async categories(req, res) {
-    const categories = await taskRepository.listCategories(req.user._id);
+    const categories = await taskService.listCategories(req.user._id);
     res.json({ data: categories });
   }
 };
