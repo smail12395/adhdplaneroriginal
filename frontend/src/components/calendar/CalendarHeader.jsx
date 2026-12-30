@@ -24,7 +24,8 @@ export function CalendarHeader({
   onToday,
   onAddTask,
   onAddExisting,
-  locale = "en-US"
+  locale = "en-US",
+  showViewSelector = true
 }) {
   const [year, month] = dateKey.split("-").map(Number);
   const label =
@@ -59,7 +60,8 @@ export function CalendarHeader({
         </button>
       </div>
 
-      <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+      {showViewSelector && (
+        <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
         <span
           style={{
             fontFamily: "'Playfair Display', serif",
@@ -97,9 +99,9 @@ export function CalendarHeader({
               </button>
             );
           })}
+          </div>
         </div>
-      </div>
-
+      )}
       <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
         <button className="secondary-button" onClick={onAddExisting} style={{ fontSize: 10, padding: "6px 11px" }}>
           <List size={14} style={{ marginRight: 5 }} />

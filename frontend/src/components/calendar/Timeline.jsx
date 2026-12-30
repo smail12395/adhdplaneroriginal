@@ -14,6 +14,7 @@ import {
   utcForLocal
 } from "../../lib/calendarUtils.js";
 import { CalendarTaskCard } from "./CalendarTaskCard.jsx";
+import { CalendarDays } from "lucide-react";
 
 const HOUR_HEIGHT_DESKTOP = 56;
 const HOUR_HEIGHT_MOBILE = 40;
@@ -33,7 +34,9 @@ export function Timeline({
   onToggle,
   onDelete,
   onResizeEnd,
-  selectedDate
+  selectedDate,
+  showTodayButton = true,
+  onTodayClick
 }) {
   const user = useAuthStore((state) => state.user);
   const accent = user?.preferences?.accentColor || "#71886d";
@@ -130,7 +133,8 @@ export function Timeline({
   }
 
   return (
-    <div className="timeline-wrap" style={{ position: "relative", display: "flex", flexDirection: "column", gap: 16 }}>
+    <>
+      <div className="timeline-wrap" style={{ position: "relative", display: "flex", flexDirection: "column", gap: 16 }}>
       {dateKeys.map((dateKey) => {
         const isToday = dateKey === today;
         const dayTasks = daySegments.get(dateKey) || [];
@@ -249,5 +253,16 @@ export function Timeline({
         );
       })}
     </div>
+    {showTodayButton && (
+      <button
+        className="today-float"
+        type="button"
+        onClick={onTodayClick}
+        aria-label="Scroll to today"
+      >
+        <CalendarDays size={20} />
+      </button>
+    )}
+    </>
   );
 }

@@ -58,26 +58,6 @@ function ResponsiveDesign() {
         .stat-card { padding: 15px; }
       }
       @media (max-width: 650px) {
-        .app-shell { display: block; }
-        .sidebar {
-          position: relative;
-          height: auto;
-          padding: 14px 0 0;
-          border-right: 0;
-          border-bottom: 1px solid rgba(110, 120, 100, .18);
-        }
-        .sidebar .brand { padding: 0 16px 12px; }
-        .sidebar .nav-list {
-          display: flex;
-          flex-wrap: nowrap;
-          gap: 6px;
-          overflow-x: auto;
-          padding: 0 16px 10px;
-          scrollbar-width: thin;
-        }
-        .sidebar .nav-item { flex: 0 0 auto; min-height: 40px; }
-        .topbar { height: auto; min-height: 48px; gap: 8px; }
-        .top-actions { gap: 8px; }
         .page-wrap { padding: 20px 14px 36px; }
         .welcome-row h1 { font-size: clamp(30px, 8vw, 42px); }
         .stat-grid, .content-grid, .focus-grid, .planner-grid,

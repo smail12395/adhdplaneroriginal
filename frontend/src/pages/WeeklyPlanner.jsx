@@ -7,6 +7,7 @@ import { CalendarHeader } from "../components/calendar/CalendarHeader.jsx";
 import { TaskEditorModal } from "../components/calendar/TaskEditorModal.jsx";
 import { ExistingTaskSelector } from "../components/calendar/ExistingTaskSelector.jsx";
 import { useCalendar } from "../hooks/useCalendar.js";
+import { useTodayScroll } from "../hooks/useTodayScroll.js";
 import { useAuthStore } from "../store/authStore.js";
 import { weekDays } from "../lib/calendarUtils.js";
 import { todayKey } from "../lib/calendarUtils.js";
@@ -39,11 +40,16 @@ export default function WeeklyPlanner() {
   ]);
   const dateKeys = week.days.map((d) => d.key);
 
-  useEffect(() => {
+  const scrollToToday = useTodayScroll({ dateKeys, timeZone });
+
+  function handleTodayClick() {
     const t = todayKey(timeZone);
-    const el = document.querySelector(`[data-day="${t}"]`);
-    if (el) el.scrollIntoView({ block: "start", behavior: "smooth" });
-  }, [selectedDate, timeZone]);
+    if (!dateKeys.includes(t)) {
+      goToday();
+      return;
+    }
+    scrollToToday();
+  }
 
   function prevWeek() {
     navigate(-1, "week");
@@ -73,12 +79,12 @@ export default function WeeklyPlanner() {
         view="week"
         dateKey={selectedDate}
         timeZone={timeZone}
-        onViewChange={calendar.setView}
         onNavigate={(delta) => navigate(delta, "week")}
         onToday={goToday}
         onAddTask={() => openCreateEditor({ dateKey: selectedDate })}
         onAddExisting={() => openSelectorModal({ dateKey: selectedDate })}
         locale={user?.locale || "en-US"}
+        showViewSelector={false}
       />
 
       <div className="planning-actions" style={{ marginBottom: 10, display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -95,23 +101,25 @@ export default function WeeklyPlanner() {
       ) : (
         <section className="panel" style={{ padding: 0 }}>
           <div style={{ padding: "0 22px 22px" }}>
-            <Timeline
-              dateKeys={dateKeys}
-              tasks={tasks}
-              timeZone={timeZone}
-              timeFormat={calendar.timeFormat}
-              locale={user?.locale || "en-US"}
-              onSlotClick={openCreateEditor}
-              onDragStart={calendar.onDragStart}
-              onDragMove={calendar.onDragMove}
-              dragging={calendar.dragging}
-              dragTarget={calendar.dragTarget}
-              onEdit={calendar.openEditEditor}
-              onToggle={calendar.toggleTask}
-              onDelete={calendar.deleteTask}
-              onResizeEnd={calendar.resizeTask}
-              selectedDate={selectedDate}
-            />
+          <Timeline
+            dateKeys={dateKeys}
+            tasks={tasks}
+            timeZone={timeZone}
+            timeFormat={calendar.timeFormat}
+            locale={user?.locale || "en-US"}
+            onSlotClick={openCreateEditor}
+            onDragStart={calendar.onDragStart}
+            onDragMove={calendar.onDragMove}
+            dragging={calendar.dragging}
+            dragTarget={calendar.dragTarget}
+            onEdit={calendar.openEditEditor}
+            onToggle={calendar.toggleTask}
+            onDelete={calendar.deleteTask}
+            onResizeEnd={calendar.resizeTask}
+            selectedDate={selectedDate}
+            showTodayButton
+            onTodayClick={handleTodayClick}
+          />
           </div>
           {tasks.length === 0 && (
             <div className="empty-state" style={{ padding: 30, textAlign: "center", color: "#92958a" }}>No tasks scheduled this week.</div>
@@ -133,6 +141,7 @@ export default function WeeklyPlanner() {
             await calendar.createTask(payload);
           }
           closeEditor();
+          setTimeout(() => scrollToToday(), 0);
         }}
         onClose={closeEditor}
       />

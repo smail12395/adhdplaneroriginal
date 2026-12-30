@@ -6,7 +6,9 @@ import { Timeline } from "../components/calendar/Timeline.jsx";
 import { TaskEditorModal } from "../components/calendar/TaskEditorModal.jsx";
 import { ExistingTaskSelector } from "../components/calendar/ExistingTaskSelector.jsx";
 import { useCalendar } from "../hooks/useCalendar.js";
+import { useTodayScroll } from "../hooks/useTodayScroll.js";
 import { useAuthStore } from "../store/authStore.js";
+import { todayKey } from "../lib/calendarUtils.js";
 
 export default function DailyPlanner() {
   const user = useAuthStore((state) => state.user);
@@ -32,6 +34,17 @@ export default function DailyPlanner() {
   } = calendar;
 
   const dayTasks = useMemo(() => tasksOn(selectedDate), [tasks, selectedDate, calendar.timeZone]);
+
+  const scrollToToday = useTodayScroll({ dateKeys: [selectedDate], timeZone });
+
+  function handleTodayClick() {
+    const t = todayKey(timeZone);
+    if (selectedDate !== t) {
+      goToday();
+      return;
+    }
+    scrollToToday();
+  }
 
   const unscheduled = dayTasks.filter((t) => !t.scheduledStart && t.status !== "completed");
   const completed = dayTasks.filter((t) => t.status === "completed");
@@ -131,6 +144,8 @@ export default function DailyPlanner() {
               onDelete={calendar.deleteTask}
               onResizeEnd={calendar.resizeTask}
               selectedDate={selectedDate}
+              showTodayButton
+              onTodayClick={handleTodayClick}
             />
           </div>
           {dayTasks.length === 0 && (
@@ -192,6 +207,7 @@ export default function DailyPlanner() {
             await calendar.createTask(payload);
           }
           closeEditor();
+          setTimeout(() => scrollToToday(), 0);
         }}
         onClose={closeEditor}
       />

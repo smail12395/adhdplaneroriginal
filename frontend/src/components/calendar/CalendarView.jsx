@@ -1,11 +1,12 @@
 import { useAuthStore } from "../../store/authStore.js";
-import { weekDays } from "../../lib/calendarUtils.js";
+import { weekDays, todayKey } from "../../lib/calendarUtils.js";
 import { CalendarHeader } from "./CalendarHeader.jsx";
 import { Timeline } from "./Timeline.jsx";
 import { MonthView } from "./MonthView.jsx";
 import { TaskEditorModal } from "./TaskEditorModal.jsx";
 import { ExistingTaskSelector } from "./ExistingTaskSelector.jsx";
 import { useCalendar } from "../../hooks/useCalendar.js";
+import { useTodayScroll } from "../../hooks/useTodayScroll.js";
 
 export function CalendarView({ user, view = "week", initialDate }) {
   const timeZone = user?.timeZone || user?.timezone || "Africa/Casablanca";
@@ -56,6 +57,17 @@ export function CalendarView({ user, view = "week", initialDate }) {
       ? [selectedDate]
       : [];
 
+  const scrollToToday = useTodayScroll({ dateKeys, timeZone });
+
+  function handleTodayClick() {
+    const t = todayKey(timeZone);
+    if (!dateKeys.includes(t)) {
+      goToday();
+      return;
+    }
+    scrollToToday();
+  }
+
   return (
     <div className="calendar-page">
       <CalendarHeader
@@ -104,6 +116,8 @@ export function CalendarView({ user, view = "week", initialDate }) {
               onDelete={deleteTask}
               onResizeEnd={resizeTask}
               selectedDate={selectedDate}
+              showTodayButton
+              onTodayClick={handleTodayClick}
             />
       )}
 
@@ -121,6 +135,7 @@ export function CalendarView({ user, view = "week", initialDate }) {
             await createTask(payload);
           }
           closeEditor();
+          setTimeout(() => scrollToToday(), 0);
         }}
         onClose={closeEditor}
       />
