@@ -6,6 +6,7 @@ import { TaskForm } from "../components/TaskForm.jsx";
 import { TaskList } from "../components/TaskList.jsx";
 import { api } from "../lib/api.js";
 import { notify } from "../lib/toast.js";
+import { DeleteAllTasks } from "../components/DeleteAllTasks.jsx";
 
 function TaskDialog({ initial, onSubmit, onClose }) {
   const ref = useRef(null);
@@ -275,6 +276,7 @@ export default function Tasks() {
           />
         </section>
       )}
+      <DeleteAllTasks onDeleted={() => { setTasks([]); setPage(1); load(); loadCategories(); }} />
       </div>
     </PageShell>
   );

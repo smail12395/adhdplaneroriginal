@@ -152,6 +152,10 @@ export const taskService = {
     return taskRepository.remove(id, userId);
   },
 
+  async removeAll(userId) {
+    return taskRepository.removeAll(userId);
+  },
+
   async suggestions(context = {}, userId) {
     const tasks = await taskRepository.list({ userId, limit: 100 });
     return rankTasks(tasks, context, 3);

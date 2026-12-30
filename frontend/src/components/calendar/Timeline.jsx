@@ -126,7 +126,9 @@ export function Timeline({
                       color: "#92958a"
                     }}
                   >
-                    {String(hour).padStart(2, "0")}:00
+                    {timeFormat === "12h"
+                      ? `${hour % 12 || 12}:00 ${hour < 12 ? "AM" : "PM"}`
+                      : `${String(hour).padStart(2, "0")}:00`}
                   </div>
                 ))}
               </div>

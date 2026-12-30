@@ -1,6 +1,10 @@
 import { taskService } from "../services/taskService.js";
 
 export const taskController = {
+  async removeAll(req, res) {
+    const result = await taskService.removeAll(req.user._id);
+    res.json({ data: { deletedCount: result.deletedCount } });
+  },
   async list(req, res) {
     if (req.query.includeMeta === "true") {
       const result = await taskService.listPage(req.query, req.user._id);

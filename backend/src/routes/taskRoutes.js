@@ -13,6 +13,7 @@ router.post("/", requireCsrf, asyncHandler(taskController.create));
 router.get("/suggestions", asyncHandler(taskController.suggestions));
 router.get("/categories", asyncHandler(taskController.categories));
 router.post("/recurring/generate", requireCsrf, asyncHandler(taskController.generateRecurring));
+router.delete("/", requireCsrf, asyncHandler(taskController.removeAll));
 router.get("/:id", asyncHandler(taskController.getById));
 router.patch("/:id", requireCsrf, asyncHandler(taskController.update));
 router.delete("/:id", requireCsrf, asyncHandler(taskController.remove));

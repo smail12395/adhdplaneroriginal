@@ -170,6 +170,10 @@ export const taskRepository = {
     return Task.findOneAndDelete({ _id: id, userId }).lean();
   },
 
+  removeAll(userId) {
+    return Task.deleteMany({ userId });
+  },
+
   countByStatus(userId) {
     return Task.aggregate([
       { $match: { userId } },

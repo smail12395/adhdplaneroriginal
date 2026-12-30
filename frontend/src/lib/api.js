@@ -208,6 +208,7 @@ export const api = {
       body: JSON.stringify(patch)
     }),
   deleteTask: (id) => request(`/tasks/${id}`, { method: "DELETE" }),
+  deleteAllTasks: () => request("/tasks", { method: "DELETE" }),
   skipTask: (id) =>
     request(`/tasks/${id}/skip`, {
       method: "POST"

@@ -10,6 +10,7 @@ import {
 import { rankTasks } from "@adhd-planner/core";
 import { api } from "../lib/api.js";
 import { GettingStarted } from "../components/GettingStarted.jsx";
+import { DeleteAllTasks } from "../components/DeleteAllTasks.jsx";
 
 export default function Dashboard() {
   const navigate = useNavigate();
@@ -197,6 +198,7 @@ export default function Dashboard() {
             <div><strong>It's okay to begin again.</strong><p>Your planner is here to support you, not give you another thing to keep up with.</p></div>
             <span>ONE DAY AT A TIME</span>
           </section>
+          <DeleteAllTasks onDeleted={() => setTasks([])} />
     </PageShell>
   );
 }

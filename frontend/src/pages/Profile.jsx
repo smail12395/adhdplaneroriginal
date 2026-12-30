@@ -16,6 +16,7 @@ import {
 import { api } from "../lib/api.js";
 import { useAuthStore } from "../store/authStore.js";
 import { applyAppearance } from "../lib/appearance.js";
+import { ProfileAvatar } from "../components/ProfileAvatar.jsx";
 
 const FALLBACK_TIMEZONES = [
   "Africa/Casablanca",
@@ -229,7 +230,7 @@ export default function Profile() {
                 <div><div className="eyebrow">PERSONAL INFORMATION</div><h2>Your details</h2></div>
               </div>
               <div className="profile-avatar-row">
-                <div className="avatar profile-avatar">{form.name?.[0]?.toUpperCase() || "U"}</div>
+                <ProfileAvatar key={form.avatar} name={form.name} src={form.avatar} />
                 <div>
                   <label className="field-label">PROFILE IMAGE URL</label>
                   <input className="input" value={form.avatar} onChange={(e) => setForm({ ...form, avatar: e.target.value })} />
