@@ -29,4 +29,16 @@ The browser preview showed the mobile header and full-width drawer. Screenshots 
 
 ## Remaining limits
 
-The preview used sample content. Authenticated full-page rendering, logout and browser refresh with a live account were not verified. The current application has no separate role-specific navigation configuration to exercise. The test checked layout geometry and active links, with theme switching applied during the run. Full visual contrast and screen-reader testing remain useful follow-ups.
+The current application has no separate role-specific navigation configuration to exercise. Full visual contrast and screen-reader testing remain useful follow-ups.
+
+## Live account verification
+
+- Signed in with the provided test account after starting the local backend. The initial attempt returned 500 while the API was unavailable.
+- Navigated to Brain Dump, Focus, Tasks, Calendar, Daily Planner, Weekly Planner, Profile and Overview. Each destination loaded.
+- Reloaded Overview and confirmed the session was restored.
+- Viewed the authenticated mobile drawer and expanded and collapsed the tablet sidebar.
+- Previewed dark and light themes in Profile without saving a preference change.
+- Logged out and confirmed the sign-in page appeared. The logout API returned 200.
+- No tasks or profile changes were saved during testing.
+
+Browser screenshots were viewed during testing. Standalone screenshot files were not produced.
