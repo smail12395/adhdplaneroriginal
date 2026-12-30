@@ -140,6 +140,7 @@ export default function DailyPlanner() {
               onDragMove={calendar.onDragMove}
               dragging={calendar.dragging}
               dragTarget={calendar.dragTarget}
+              dragPoint={calendar.dragPoint}
               onEdit={calendar.openEditEditor}
               onToggle={calendar.toggleTask}
               onDelete={calendar.deleteTask}

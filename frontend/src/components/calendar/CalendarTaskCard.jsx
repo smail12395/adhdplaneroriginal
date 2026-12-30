@@ -1,7 +1,7 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef } from "react";
+import { useTaskDragHandle } from "../../hooks/useTaskDragHandle.js";
 import { useNavigate } from "react-router-dom";
 import {
-  Clock,
   Play,
   Trash2,
   Pencil,
@@ -12,17 +12,10 @@ import {
   formatTime,
   taskDurationMinutes,
   minutesOfDay,
-  utcForLocal,
-  isSameDay,
-  overlaps
+  utcForLocal
 } from "../../lib/calendarUtils.js";
-import { api } from "../../lib/api.js";
-import { notify } from "../../lib/toast.js";
 import { taskPaintStyle } from "../../lib/taskPaint.js";
 import { taskPaint } from "@adhd-planner/core";
-
-const DRAG_THRESHOLD_PX = 6;
-const PRESS_HOLD_MS = 150;
 
 export function CalendarTaskCard({
   task,
@@ -42,17 +35,13 @@ export function CalendarTaskCard({
   timeFormat,
   selected = false,
   isSegment = false,
-  segmentInfo
+  segmentInfo,
+  isBeingDragged = false
 }) {
   const navigate = useNavigate();
   const cardRef = useRef(null);
-  const scaleRef = useRef(1);
   const [resizeHeight, setResizeHeight] = useState(null);
   const [resizing, setResizing] = useState(false);
-  const [dragging, setDragging] = useState(false);
-  const [dragMode, setDragMode] = useState(null);
-  const pressStart = useRef(null);
-  const clickTimeout = useRef(null);
 
   const duration = taskDurationMinutes(task);
   const start = task.scheduledStart
@@ -80,134 +69,30 @@ export function CalendarTaskCard({
     ...taskPaintStyle(task),
     borderWidth: 1,
     borderStyle: "solid",
-    cursor: dragging || resizing ? "grabbing" : "pointer",
+      cursor: isBeingDragged || resizing ? "grabbing" : "grab",
     overflow: "hidden",
     boxShadow:
       "0 2px 8px rgba(31, 35, 29, 0.08), 0 1px 2px rgba(31, 35, 29, 0.06)",
-    transition: resizing || dragging ? "none" : "transform 0.12s ease, box-shadow 0.12s ease, border-color 0.12s ease",
+    transition: resizing || isBeingDragged ? "none" : "transform 0.12s ease, box-shadow 0.12s ease, border-color 0.12s ease",
     userSelect: "none",
     WebkitUserSelect: "none",
     borderLeftWidth: totalColumns > 1 ? 4 : 2
   };
 
-  useEffect(() => {
-    return () => {
-      if (clickTimeout.current) clearTimeout(clickTimeout.current);
-    };
-  }, []);
-
-  function clearPress() {
-    pressStart.current = null;
-  }
-
-  function handleBodyPointerDown(event) {
-    if (event.target.closest("[data-action], .resize-handle")) return;
-    pressStart.current = {
-      x: event.clientX,
-      y: event.clientY,
-      time: Date.now()
-    };
-    setDragging(false);
-    setDragMode(null);
-    document.body.style.userSelect = "none";
-    document.addEventListener("pointermove", handleBodyPointerMove);
-    document.addEventListener("pointerup", handleBodyPointerUp);
-    document.addEventListener("pointercancel", handleBodyPointerCancel);
-  }
-
-  function handleBodyPointerMove(event) {
-    if (!pressStart.current) return;
-    const dx = Math.abs(event.clientX - pressStart.current.x);
-    const dy = Math.abs(event.clientY - pressStart.current.y);
-    const held = Date.now() - pressStart.current.time > PRESS_HOLD_MS;
-    if ((dx > DRAG_THRESHOLD_PX || dy > DRAG_THRESHOLD_PX) && !dragging) {
-      setDragging(true);
-      setDragMode("move");
-      const pos = {
-        dateKey: segmentInfo?.dateKey ?? dateKey,
-        minutes: top / scaleRef.current,
-        start: new Date(task.scheduledStart),
-        end: task.scheduledEnd ? new Date(task.scheduledEnd) : null,
-        duration
-      };
-      onDragStart(task, "move", pos);
-      document.body.style.cursor = "grabbing";
-    }
-  }
-
-  function handleBodyPointerUp(event) {
-    if (clickTimeout.current) {
-      clearTimeout(clickTimeout.current);
-      clickTimeout.current = null;
-    }
-    document.removeEventListener("pointermove", handleBodyPointerMove);
-    document.removeEventListener("pointerup", handleBodyPointerUp);
-    document.removeEventListener("pointercancel", handleBodyPointerCancel);
-    document.body.style.userSelect = "";
-    document.body.style.cursor = "";
-
-    if (!pressStart.current) {
-      setDragging(false);
-      setDragMode(null);
-      return;
-    }
-
-    const dx = Math.abs(event.clientX - pressStart.current.x);
-    const dy = Math.abs(event.clientY - pressStart.current.y);
-    const wasDragging = dragging || dx > DRAG_THRESHOLD_PX || dy > DRAG_THRESHOLD_PX;
-    pressStart.current = null;
-
-    if (wasDragging) {
-      setDragging(false);
-      setDragMode(null);
-      return;
-    }
-
-    clickTimeout.current = setTimeout(() => {
-      clickTimeout.current = null;
-      onEdit(task);
-    }, 120);
-  }
-
-  function handleBodyPointerCancel() {
-    if (clickTimeout.current) {
-      clearTimeout(clickTimeout.current);
-      clickTimeout.current = null;
-    }
-    document.removeEventListener("pointermove", handleBodyPointerMove);
-    document.removeEventListener("pointerup", handleBodyPointerUp);
-    document.removeEventListener("pointercancel", handleBodyPointerCancel);
-    document.body.style.userSelect = "";
-    document.body.style.cursor = "";
-    pressStart.current = null;
-    setDragging(false);
-    setDragMode(null);
-  }
+  const dragHandle = useTaskDragHandle(onDragStart);
 
   function handleToggle(event) {
     event.stopPropagation();
-    if (clickTimeout.current) {
-      clearTimeout(clickTimeout.current);
-      clickTimeout.current = null;
-    }
     onToggle(originalId);
   }
 
   function handleEditClick(event) {
     event.stopPropagation();
-    if (clickTimeout.current) {
-      clearTimeout(clickTimeout.current);
-      clickTimeout.current = null;
-    }
     onEdit(task);
   }
 
   function handleDelete(event) {
     event.stopPropagation();
-    if (clickTimeout.current) {
-      clearTimeout(clickTimeout.current);
-      clickTimeout.current = null;
-    }
     if (!window.confirm("Delete this task?")) return;
     onDelete(originalId);
   }
@@ -226,7 +111,6 @@ export function CalendarTaskCard({
     const startMin = task.scheduledStart ? minutesOfDay(task.scheduledStart, timeZone) : 0;
     const endMin = task.scheduledEnd ? minutesOfDay(task.scheduledEnd, timeZone) : startMin + duration;
     setResizing(true);
-    setDragMode("resize");
     document.body.style.userSelect = "none";
 
     const onMove = (ev) => {
@@ -245,7 +129,7 @@ export function CalendarTaskCard({
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       setResizing(false);
-      setDragMode(null);
+      setResizeHeight(null);
       document.body.style.userSelect = "";
       const offsetY = ev.clientY - rect.top;
       const minutes = Math.round(offsetY / scale);
@@ -273,17 +157,23 @@ export function CalendarTaskCard({
     <div
       ref={cardRef}
       style={cardStyle}
-      className={`calendar-task-card task-painted ${isMultiDay ? "multi-day-segment" : ""}`}
+      className={`calendar-task-card task-painted ${isBeingDragged ? "being-dragged" : ""} ${isMultiDay ? "multi-day-segment" : ""}`}
       data-task={originalId}
-      onPointerDown={handleBodyPointerDown}
+      onPointerDown={e => dragHandle.onPointerDown(e, task, {
+        segmentStart: segmentInfo?.segmentStart,
+        segmentMinute: segmentInfo?.segmentStart ? minutesOfDay(segmentInfo.segmentStart, timeZone) : 0
+      })}
+      onDoubleClick={e => {
+        if (!e.target.closest("[data-action], .resize-handle") && !dragHandle.wasDragged()) onEdit(task);
+      }}
       onPointerEnter={(e) => {
-        if (resizing || dragging) return;
+        if (resizing || isBeingDragged) return;
         e.currentTarget.style.transform = "translateY(-2px)";
         e.currentTarget.style.boxShadow =
           "0 8px 24px rgba(31, 35, 29, 0.14), 0 2px 6px rgba(31, 35, 29, 0.1)";
       }}
       onPointerLeave={(e) => {
-        if (resizing || dragging) return;
+        if (resizing || isBeingDragged) return;
         e.currentTarget.style.transform = "";
         e.currentTarget.style.boxShadow =
           "0 2px 8px rgba(31, 35, 29, 0.08), 0 1px 2px rgba(31, 35, 29, 0.06)";

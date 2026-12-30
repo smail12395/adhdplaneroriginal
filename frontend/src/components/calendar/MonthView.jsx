@@ -1,6 +1,7 @@
-import { useState } from "react";
-import { monthGrid, todayKey } from "../../lib/calendarUtils.js";
+import { monthGrid } from "../../lib/calendarUtils.js";
 import { taskPaintStyle } from "../../lib/taskPaint.js";
+import { useTaskDragHandle } from "../../hooks/useTaskDragHandle.js";
+import { DragPreview } from "./DragPreview.jsx";
 
 export function MonthView({
   dateKey,
@@ -13,21 +14,21 @@ export function MonthView({
   onDragEnd,
   dragging,
   dragTarget,
+  dragPoint,
   cancelDrag
 }) {
-  const today = todayKey(timeZone);
   const [year, month] = dateKey.split("-").map(Number);
   const { grid } = monthGrid(year, month, timeZone, 1);
 
-  return (
+  return (<>
     <div className="month-view" style={{ display: "grid", gap: 0, border: "1px solid #f0f0eb", borderRadius: 13, background: "#fff" }}>
       <div className="month-weekdays" style={{
         display: "grid",
-        gridTemplateColumns: "repeat(7, 1fr)",
+        gridTemplateColumns: "repeat(7, minmax(0, 1fr))",
         borderBottom: "1px solid #f0f0eb",
         background: "#f7f7f4"
       }}>
-        {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((label) => (
+        {grid[0].map((day) => ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][day.date.getUTCDay()]).map((label) => (
           <div
             key={label}
             style={{
@@ -44,20 +45,16 @@ export function MonthView({
       </div>
 
       {grid.map((week, wi) => (
-        <div key={wi} style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)" }}>
+        <div key={wi} style={{ display: "grid", gridTemplateColumns: "repeat(7, minmax(0, 1fr))" }}>
           {week.map((day) => (
             <DayCell
               key={day.key}
               day={day}
-              today={today}
               timeZone={timeZone}
               timeFormat={timeFormat}
               tasks={tasksByDate.get(day.key) || []}
               onDateSelect={onDateSelect}
               onDragStart={onDragStart}
-              onDragMove={dragging ? handleDayDragOver : undefined}
-              onDragEnd={onDragEnd}
-              cancelDrag={cancelDrag}
               dragging={dragging}
               dragTarget={dragTarget}
               isToday={day.today}
@@ -66,11 +63,9 @@ export function MonthView({
         </div>
       ))}
     </div>
-  );
+    <DragPreview dragging={dragging} point={dragPoint} tasks={[...tasksByDate.values()].flat()} />
+  </>);
 
-  function handleDayDragOver() {
-    // handled per-cell via onPointerOver
-  }
 }
 
 function DayCell({
@@ -88,7 +83,7 @@ function DayCell({
   dragTarget,
   isToday
 }) {
-  const [hover, setHover] = useState(false);
+  const dragHandle = useTaskDragHandle(onDragStart);
   const isHighlighted = Boolean(dragTarget && dragTarget.dateKey === day.key);
   const dayTasks = tasks.filter((t) => t.scheduledStart);
   const visible = dayTasks.slice(0, 3);
@@ -96,6 +91,7 @@ function DayCell({
 
   const style = {
     position: "relative",
+    minWidth: 0,
     minHeight: 96,
     border: "1px solid #f0f0eb",
     borderBottom: "1px solid #f0f0eb",
@@ -110,16 +106,7 @@ function DayCell({
       style={style}
       data-day={day.key}
       data-key={day.key}
-      onPointerEnter={() => setHover(true)}
-      onPointerLeave={() => setHover(false)}
-      onPointerOver={(e) => {
-        if (dragging && e.target.closest("[data-key]")) {
-          onDragMove({ dateKey: day.key, minutes: 9 * 60 });
-        }
-      }}
-      onPointerLeaveCapture={() => {
-        if (dragging) onDragMove(null);
-      }}
+      data-month-day={day.key}
       onClick={() => onDateSelect(day.key)}
     >
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 6, marginBottom: 6 }}>
@@ -160,17 +147,17 @@ function DayCell({
             whiteSpace: "nowrap",
             overflow: "hidden",
             textOverflow: "ellipsis",
-            cursor: "pointer",
+            cursor: "grab",
             display: "block"
           }}
           onPointerDown={(e) => {
             e.stopPropagation();
-            onDragStart(task);
+            dragHandle.onPointerDown(e, task);
           }}
           onClick={(e) => {
             e.stopPropagation();
-            onDateSelect(day.key);
           }}
+          onDoubleClick={(e) => { e.stopPropagation(); if (!dragHandle.wasDragged()) onDateSelect(day.key); }}
           title={task.title}
         >
           {task.title}
@@ -183,7 +170,7 @@ function DayCell({
         </div>
       )}
       {isHighlighted && (
-        <div style={{ position: "absolute", inset: 0, border: "2px dashed var(--accent)", borderRadius: 8, pointerEvents: "none", zIndex: 0 }} />
+        <div className="month-drop-preview" />
       )}
     </div>
   );

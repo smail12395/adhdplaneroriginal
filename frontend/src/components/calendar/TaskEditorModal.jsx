@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { createPortal } from "react-dom";
 import { Plus, ChevronLeft, X, Clock, CalendarDays, Pin } from "lucide-react";
 import { TaskForm } from "../TaskForm.jsx";
 import { startOfDayUtc } from "../../lib/calendarUtils.js";
@@ -58,7 +59,7 @@ export function TaskEditorModal({
 
   const submitLabel = mode === "edit" ? "Save changes" : "Create task";
 
-  return (
+  return createPortal(
     <div className="confirm-backdrop" role="presentation" onClick={onClose}>
       <div
         className="confirm-dialog task-dialog"
@@ -92,6 +93,7 @@ export function TaskEditorModal({
           onCancel={onClose}
         />
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

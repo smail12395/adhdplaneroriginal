@@ -1,4 +1,5 @@
-import { useState, useCallback, useEffect, useMemo } from "react";
+import { useState, useCallback, useEffect, useMemo, useRef } from "react";
+import { calendarDropTarget, movedSchedule } from "../lib/calendarDrag.js";
 import {
   addDays,
   dayRange,
@@ -35,6 +36,8 @@ export function useCalendar({ user, view = DEFAULT_VIEW, initialDate }) {
   const [dragging, setDragging] = useState(null);
   const [dragTarget, setDragTarget] = useState(null);
   const [dragPoint, setDragPoint] = useState(null);
+  const dragRef = useRef(null);
+  const dragHandlers = useRef(null);
   const [openEditor, setOpenEditor] = useState(null);
   const [openSelector, setOpenSelector] = useState(false);
   const [selectorTarget, setSelectorTarget] = useState(null);
@@ -71,8 +74,8 @@ export function useCalendar({ user, view = DEFAULT_VIEW, initialDate }) {
     return monthGrid(year, month, timeZone, firstDayOfWeek);
   }
 
-  async function load() {
-    setLoading(true);
+  async function load(background = false) {
+    if (!background) setLoading(true);
     setError("");
     try {
       const range = rangeForView(selectedDate, calendarView);
@@ -98,7 +101,7 @@ export function useCalendar({ user, view = DEFAULT_VIEW, initialDate }) {
     } catch (err) {
       setError(err.message || "Failed to load tasks.");
     } finally {
-      setLoading(false);
+      if (!background) setLoading(false);
     }
   }
 
@@ -106,20 +109,46 @@ export function useCalendar({ user, view = DEFAULT_VIEW, initialDate }) {
     load();
   }, [selectedDate, calendarView, timeZone, firstDayOfWeek]);
 
+  const isDragging = Boolean(dragging);
   useEffect(() => {
-    if (!dragging) {
-      setDragPoint(null);
-      return undefined;
+    if (!isDragging) return;
+    const previousCursor = document.body.style.cursor;
+    const previousSelect = document.body.style.userSelect;
+    document.body.style.cursor = "grabbing";
+    document.body.style.userSelect = "none";
+    function targetAt(event) {
+      return calendarDropTarget(document.elementFromPoint(event.clientX, event.clientY), event.clientY, dragRef.current, timeZone);
     }
-    const onMove = (event) => setDragPoint({ x: event.clientX, y: event.clientY });
-    const onUp = () => onDragEnd();
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
+    function move(event) {
+      if (event.pointerId !== dragRef.current?.pointerId) return;
+      setDragPoint({ x: event.clientX, y: event.clientY });
+      setDragTarget(targetAt(event));
+    }
+    function up(event) {
+      if (event.pointerId !== dragRef.current?.pointerId) return;
+      // The release can produce a click on the calendar beneath the moved card.
+      const suppressClick = e => { e.preventDefault(); e.stopImmediatePropagation(); };
+      window.addEventListener("click", suppressClick, true);
+      setTimeout(() => window.removeEventListener("click", suppressClick, true), 250);
+      dragHandlers.current.end(targetAt(event));
+    }
+    function cancel() { dragHandlers.current.cancel(); }
+    function key(event) { if (event.key === "Escape") cancel(); }
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", cancel);
+    window.addEventListener("blur", cancel);
+    window.addEventListener("keydown", key);
     return () => {
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", cancel);
+      window.removeEventListener("blur", cancel);
+      window.removeEventListener("keydown", key);
+      document.body.style.cursor = previousCursor;
+      document.body.style.userSelect = previousSelect;
     };
-  }, [dragging, onDragEnd]);
+  }, [isDragging, timeZone]);
 
   function setView(view) {
     setCalendarView(view);
@@ -289,117 +318,48 @@ export function useCalendar({ user, view = DEFAULT_VIEW, initialDate }) {
     }
   }
 
-  function onDragStart(task, mode = "move", pos = null) {
-    const position = pos || taskPosition(task, timeZone);
-    setDragging({
-      taskId: task._id,
-      mode,
-      original: position
-        ? {
-            dateKey: position.dateKey,
-            minutes: position.minutes,
-            start: new Date(task.scheduledStart),
-            end: task.scheduledEnd ? new Date(task.scheduledEnd) : null,
-            duration: taskDurationMinutes(task)
-          }
-        : null
-    });
+  function onDragStart(task, mode = "move", info = {}) {
+    if (!task.scheduledStart || !task.scheduledEnd) return;
+    const drag = {
+      taskId: task._id, mode, start: task.scheduledStart, end: task.scheduledEnd,
+      grabOffsetMinutes: info.grabOffsetMinutes || 0, pointerId: info.pointerId
+    };
+    dragRef.current = drag;
+    setDragging(drag);
     setDragTarget(null);
+    if (info.point) setDragPoint(info.point);
   }
 
-  function onDragMove(target) {
-    setDragTarget(target);
-  }
-
-  function onDragEnd() {
-    if (!dragging || !dragTarget) {
-      setDragging(null);
-      setDragTarget(null);
-      return;
-    }
-    const task = tasks.find((t) => t._id === dragging.taskId);
-    if (!task) {
-      setDragging(null);
-      setDragTarget(null);
-      return;
-    }
-
-    if (dragging.mode === "resize") {
-      const start = dragging.original ? dragging.original.start : new Date(task.scheduledStart);
-      const endMinutes = Math.max(dragTarget.minutes, minutesOfDay(start.toISOString(), timeZone) + 15);
-      const end = utcForLocal(dragTarget.dateKey, Math.floor(endMinutes / 60), endMinutes % 60, timeZone);
-      if (end <= start) {
-        setDragging(null);
-        setDragTarget(null);
-        return;
-      }
-      const previous = { ...task };
-      setTasks((current) =>
-        current.map((t) =>
-          t._id === task._id ? { ...t, scheduledEnd: end.toISOString() } : t
-        )
-      );
-      setDragging(null);
-      setDragTarget(null);
-      resizeTask(task._id, { scheduledEnd: end.toISOString() })
-        .then(() => {
-          notify("Duration updated.");
-        })
-        .catch((err) => {
-          setTasks((current) => current.map((t) => (t._id === task._id ? previous : t)));
-          setError(err.message || "Resize failed. Reverted.");
-        });
-      return;
-    }
-
-    // move mode
-    const duration = dragging.original ? dragging.original.duration : taskDurationMinutes(task);
-    const start = utcForLocal(
-      dragTarget.dateKey,
-      Math.floor(dragTarget.minutes / 60),
-      dragTarget.minutes % 60,
-      timeZone
-    );
-    const end = new Date(start.getTime() + duration * 60_000);
-    const dueStart = startOfDayUtc(dragTarget.dateKey, timeZone);
-
-    const previous = { ...task };
-    setTasks((current) =>
-      current.map((t) =>
-        t._id === task._id
-          ? {
-              ...t,
-              scheduledStart: start.toISOString(),
-              scheduledEnd: end.toISOString(),
-              dueDate: dueStart.toISOString()
-            }
-          : t
-      )
-    );
-    setDragging(null);
-    setDragTarget(null);
-
-    api.rescheduleTask(task._id, {
-      dueDate: dueStart.toISOString(),
-      scheduledStart: start.toISOString(),
-      scheduledEnd: end.toISOString()
-    })
-      .then(() => {
-        notify("Task rescheduled.");
-        return load();
-      })
-      .catch((err) => {
-        setTasks((current) =>
-          current.map((t) => (t._id === task._id ? previous : t))
-        );
-        setError(err.message || "Move failed. Reverted.");
-      });
-  }
+  function onDragMove(target) { setDragTarget(target); }
 
   function cancelDrag() {
+    dragRef.current = null;
     setDragging(null);
     setDragTarget(null);
+    setDragPoint(null);
   }
+
+  function onDragEnd(target) {
+    const drag = dragRef.current;
+    cancelDrag();
+    if (!drag || !target) return;
+    const task = tasks.find(t => t._id === drag.taskId);
+    if (!task) return;
+    const schedule = movedSchedule(drag, target, timeZone);
+    if (schedule.scheduledStart === new Date(drag.start).toISOString()) return;
+    const patch = { ...schedule, dueDate: startOfDayUtc(target.dateKey, timeZone).toISOString() };
+    const previous = { ...task };
+    setTasks(current => current.map(t => t._id === task._id ? { ...t, ...patch } : t));
+    api.rescheduleTask(task._id, patch).then(() => {
+      notify("Task rescheduled.");
+      return load(true);
+    }).catch(err => {
+      setTasks(current => current.map(t => t._id === task._id ? previous : t));
+      setError(err.message || "Move failed. Reverted.");
+    });
+  }
+
+  dragHandlers.current = { end: onDragEnd, cancel: cancelDrag };
 
   function openCreateEditor({ dateKey, minutes } = {}) {
     const startMinutes = minutes != null ? minutes : DEFAULT_START_HOUR * 60;

@@ -101,6 +101,7 @@ export function CalendarView({ user, view = "week", initialDate }) {
           onDragEnd={onDragEnd}
           dragging={dragging}
           dragTarget={dragTarget}
+          dragPoint={dragPoint}
           cancelDrag={cancelDrag}
         />
       ) : (
@@ -115,6 +116,7 @@ export function CalendarView({ user, view = "week", initialDate }) {
           onDragMove={onDragMove}
           dragging={dragging}
           dragTarget={dragTarget}
+          dragPoint={dragPoint}
               onEdit={openEditEditor}
               onToggle={toggleTask}
               onDelete={deleteTask}
@@ -152,41 +154,8 @@ export function CalendarView({ user, view = "week", initialDate }) {
         onClose={closeSelector}
       />
 
-      {dragging && dragPoint && (
-        <div
-          className="drag-ghost"
-          style={{
-            position: "fixed",
-            left: dragPoint.x + 12,
-            top: dragPoint.y + 12,
-            zIndex: 100,
-            pointerEvents: "none",
-            background: "#fff",
-            border: `1px solid var(--accent)`,
-            borderRadius: 8,
-            padding: "6px 10px",
-            fontSize: 10,
-            color: "#34372f",
-            boxShadow: "0 8px 24px rgba(31,35,29,0.14)",
-            minWidth: 140,
-            textAlign: "center"
-          }}
-        >
-          {dragTarget ? (
-            <>
-              <div style={{ fontSize: 8, color: "#92958a", textTransform: "uppercase", letterSpacing: 1, marginBottom: 2 }}>Drop to schedule</div>
-              <div style={{ fontWeight: 700 }}>{formatTimeTarget(dragTarget, timeZone)}</div>
-            </>
-          ) : (
-            <div style={{ fontSize: 8, color: "#92958a" }}>Drag to a day or time</div>
-          )}
-        </div>
-      )}
+
     </div>
   );
 
-  function formatTimeTarget(target, zone) {
-    const date = new Date(`${target.dateKey}T${String(Math.floor(target.minutes / 60)).padStart(2, "0")}:${String(target.minutes % 60).padStart(2, "0")}:00Z`);
-    return date.toLocaleString(locale, { timeZone: zone, hour: "2-digit", minute: "2-digit" });
-  }
 }

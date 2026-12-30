@@ -796,7 +796,7 @@ textarea:focus-visible{
 }
 .task-color-picker { width: 52px; height: 36px; padding: 3px; border: 1px solid #aeb6aa; border-radius: 8px; background: transparent; cursor: pointer; }
 .now-line {
-  --now-color: #d8463e;
+  --now-color: var(--accent);
   height: 2px;
   background: var(--now-color);
   z-index: 30;
@@ -809,11 +809,31 @@ textarea:focus-visible{
 }
 .now-line .now-label {
   position: absolute; left: auto; right: 4px; top: 50%; transform: translateY(-50%);
-  background: var(--now-color); color: #fff; padding: 4px 9px;
+  background: var(--now-color); color: var(--accent-contrast); padding: 4px 9px;
   border-radius: 999px; font-size: 11px; font-weight: 700; line-height: 1.2;
   box-shadow: 0 1px 4px rgba(0,0,0,.18); white-space: nowrap;
 }
-:root[data-theme="dark"] .now-line { --now-color: #c83b35; }
+.timeline-wrap { isolation: isolate; }
+.confirm-backdrop { z-index: 1000; }
+.today-float { z-index: 50; }
+.calendar-task-card.being-dragged { opacity: .4; }
+.calendar-task-card, .month-task { touch-action: none; }
+.calendar-drag-preview {
+  position: fixed; z-index: 900; pointer-events: none; width: 180px;
+  display: flex; flex-direction: column; justify-content: center; gap: 3px;
+  padding: 8px 12px; border: 2px solid var(--task-edge); border-radius: 10px;
+  box-shadow: 0 10px 24px rgba(0,0,0,.22); transform: rotate(2deg);
+}
+.calendar-drag-preview strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.calendar-drag-preview small { color: inherit; }
+:root[data-theme="dark"] .calendar-drag-preview { border-color: var(--task-dark-edge); }
+.calendar-drop-preview, .month-drop-preview {
+  position: absolute; pointer-events: none; z-index: 35;
+  border: 2px solid var(--accent); border-radius: 9px;
+  background: rgba(var(--accent-rgb), .18);
+}
+.calendar-drop-preview { left: 2px; right: 2px; min-height: 8px; }
+.month-drop-preview { inset: 2px; }
 @media(max-width:650px){
   .timeline-wrap{min-height:360px}
   .ruler-row{height:40px;font-size:8px}

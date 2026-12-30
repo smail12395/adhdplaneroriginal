@@ -15,6 +15,7 @@ import {
 import { CalendarTaskCard } from "./CalendarTaskCard.jsx";
 import { CalendarDays } from "lucide-react";
 import { timelineClock } from "../../lib/timelineClock.js";
+import { DragPreview } from "./DragPreview.jsx";
 
 const HOUR_HEIGHT_DESKTOP = 56;
 const HOUR_HEIGHT_MOBILE = 40;
@@ -30,6 +31,7 @@ export function Timeline({
   onDragMove,
   dragging,
   dragTarget,
+  dragPoint,
   onEdit,
   onToggle,
   onDelete,
@@ -81,25 +83,6 @@ export function Timeline({
     }
     return byDate;
   }, [tasks, dateKeys, timeZone]);
-
-  function onPointerOver(event) {
-    if (!dragging) return;
-    const target = minutesFromEvent(event);
-    if (target == null) return;
-    onDragMove({ dateKey: event.currentTarget.dataset.key, minutes: target });
-  }
-
-  function onPointerMove(event) {
-    if (!dragging) return;
-    const target = minutesFromEvent(event);
-    if (target == null) return;
-    onDragMove({ dateKey: event.currentTarget.dataset.key, minutes: target });
-  }
-
-  function onPointerLeave() {
-    if (!dragging) return;
-    onDragMove(null);
-  }
 
   function handleColumnClick(event) {
     if (event.target.closest(".calendar-task-card, [data-action]")) return;
@@ -158,9 +141,6 @@ export function Timeline({
                   background: isToday ? "rgba(var(--accent-rgb), 0.03)" : "#fff",
                   borderLeft: "1px solid #f0f0eb"
                 }}
-                onPointerOver={onPointerOver}
-                onPointerMove={onPointerMove}
-                onPointerLeave={onPointerLeave}
                 onClick={handleColumnClick}
                 data-key={dateKey}
               >
@@ -225,17 +205,25 @@ export function Timeline({
                       selected={dateKey === selectedDate}
                       isSegment={Boolean(seg.isFirst === false || seg.isLast === false || seg.isMiddle === true)}
                       segmentInfo={seg}
+                      isBeingDragged={dragging?.taskId === task._id}
                     />
                   );
                 })}
 
                 <div className="drop-zone" style={{ position: "absolute", inset: 0, pointerEvents: "none" }} />
+                {dragging && dragTarget?.dateKey === dateKey && (
+                  <div className="calendar-drop-preview" style={{
+                    top: dragTarget.minutes * scale,
+                    height: Math.min((new Date(dragging.end) - new Date(dragging.start)) / 60000, 1440 - dragTarget.minutes) * scale
+                  }} />
+                )}
               </div>
             </div>
           </div>
         );
       })}
     </div>
+    <DragPreview dragging={dragging} point={dragPoint} tasks={tasks} />
     {showTodayButton && (
       <button
         className="today-float"
