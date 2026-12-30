@@ -3,7 +3,7 @@ import {
   formatTime,
   taskDurationMinutes,
   minutesOfDay,
-  todayKey,
+  getLocalDateKey,
   DEFAULT_START_HOUR,
   formatDayHeader,
   splitTaskIntoDays,
@@ -14,8 +14,10 @@ import {
 } from "../../lib/calendarUtils.js";
 import { CalendarTaskCard } from "./CalendarTaskCard.jsx";
 import { CalendarDays } from "lucide-react";
-import { timelineClock } from "../../lib/timelineClock.js";
 import { DragPreview } from "./DragPreview.jsx";
+import { currentDate } from "../../lib/serverClock.js";
+import { useServerClock } from "../../hooks/useServerClock.js";
+import { timelineDay, axisMinute, axisInstant, axisLabel } from "../../lib/timelineAxis.js";
 
 const HOUR_HEIGHT_DESKTOP = 56;
 const HOUR_HEIGHT_MOBILE = 40;
@@ -43,8 +45,9 @@ export function Timeline({
   const [hourHeight, setHourHeight] = useState(
     window.innerWidth < 650 ? HOUR_HEIGHT_MOBILE : HOUR_HEIGHT_DESKTOP
   );
-  const [now, setNow] = useState(() => new Date());
-  const clock = timelineClock(now, timeZone, timeFormat);
+  const clockVersion = useServerClock();
+  const [now, setNow] = useState(currentDate);
+  const days = useMemo(() => new Map(dateKeys.map(key => [key, timelineDay(key, timeZone)])), [dateKeys, timeZone]);
 
 
   useEffect(() => {
@@ -54,33 +57,24 @@ export function Timeline({
     query.addEventListener("change", resize);
 
     const interval = setInterval(() => {
-      setNow(new Date());
+      setNow(currentDate());
     }, 15_000);
-    setNow(new Date());
+    setNow(currentDate());
     return () => { clearInterval(interval); query.removeEventListener("change", resize); };
-  }, [timeZone]);
+  }, [timeZone, clockVersion]);
 
   const scale = hourHeight / 60;
-  const dayHeight = 24 * hourHeight;
-  const today = todayKey(timeZone);
+  const today = getLocalDateKey(now, timeZone);
 
   const daySegments = useMemo(() => {
-    const byDate = new Map();
-    for (const dateKey of dateKeys) {
-      const dayTasks = [];
-      for (const task of tasks) {
-        if (!task.scheduledStart || !task.scheduledEnd) continue;
-        const segments = splitTaskIntoDays(task, timeZone);
-        if (!segments) continue;
-        for (const seg of segments) {
-          if (seg._segment.dateKey === dateKey) {
-            dayTasks.push(seg);
-          }
-        }
+    const byDate = new Map(dateKeys.map(key => [key, []]));
+    for (const task of tasks) {
+      if (!task.scheduledStart || !task.scheduledEnd) continue;
+      for (const segment of splitTaskIntoDays(task, timeZone) || []) {
+        byDate.get(segment._segment.dateKey)?.push(segment);
       }
-      const columns = calculateOverlapColumns(dayTasks, timeZone);
-      byDate.set(dateKey, columns);
     }
+    for (const [key, items] of byDate) byDate.set(key, calculateOverlapColumns(items, timeZone));
     return byDate;
   }, [tasks, dateKeys, timeZone]);
 
@@ -88,7 +82,9 @@ export function Timeline({
     if (event.target.closest(".calendar-task-card, [data-action]")) return;
     const target = minutesFromEvent(event);
     if (target == null) return;
-    onSlotClick({ dateKey: event.currentTarget.dataset.key, minutes: target });
+    const day = days.get(event.currentTarget.dataset.key);
+    onSlotClick({ dateKey: event.currentTarget.dataset.key, minutes: target,
+      startInstant: axisInstant(day, target).toISOString() });
   }
 
   function minutesFromEvent(event) {
@@ -104,6 +100,9 @@ export function Timeline({
       <div className="timeline-wrap" style={{ position: "relative", display: "flex", flexDirection: "column", gap: 16 }}>
       {dateKeys.map((dateKey) => {
         const isToday = dateKey === today;
+        const day = days.get(dateKey);
+        const ticks = Array.from({ length: Math.ceil(day.minutes / 60) }, (_, index) => index * 60);
+        const dayHeight = day.minutes / 60 * hourHeight;
         const dayTasks = daySegments.get(dateKey) || [];
         return (
           <div key={dateKey} data-day={dateKey} className="day-block" style={{ display: "flex", flexDirection: "column", gap: 0 }}>
@@ -111,13 +110,13 @@ export function Timeline({
               {formatDayHeader(dateKey, locale, timeZone)}
             </div>
             <div style={{ display: "flex", gap: 0 }}>
-              <div className="time-ruler" style={{ flexShrink: 0, width: 56, borderRight: "1px solid var(--accent-soft)", background: "#fff" }}>
-                {Array.from({ length: 24 }, (_, hour) => (
+              <div className="time-ruler" style={{ flexShrink: 0, width: day.minutes === 1440 ? 56 : 88, borderRight: "1px solid var(--accent-soft)", background: "#fff" }}>
+                {ticks.map((minute) => (
                   <div
-                    key={hour}
+                    key={minute}
                     className="ruler-row"
                     style={{
-                      height: hourHeight,
+                      height: Math.min(60, day.minutes - minute) / 60 * hourHeight,
                       borderBottom: "1px solid #f0f0eb",
                       display: "flex",
                       alignItems: "center",
@@ -126,9 +125,7 @@ export function Timeline({
                       color: "#92958a"
                     }}
                   >
-                    {timeFormat === "12h"
-                      ? `${hour % 12 || 12}:00 ${hour < 12 ? "AM" : "PM"}`
-                      : `${String(hour).padStart(2, "0")}:00`}
+                    {axisLabel(axisInstant(day, minute), timeZone, timeFormat, day.minutes !== 1440)}
                   </div>
                 ))}
               </div>
@@ -145,14 +142,16 @@ export function Timeline({
                 }}
                 onClick={handleColumnClick}
                 data-key={dateKey}
+                data-start-ms={day.startMs}
+                data-day-minutes={day.minutes}
               >
                 <div className="hour-grid" style={{ position: "absolute", inset: 0, pointerEvents: "none" }}>
-                  {Array.from({ length: 24 }, (_, hour) => (
+                  {ticks.map((minute) => (
                     <div
-                      key={hour}
+                      key={minute}
                       style={{
                         position: "absolute",
-                        top: hour * hourHeight,
+                        top: minute / 60 * hourHeight,
                         left: 0,
                         right: 0,
                         height: 1,
@@ -167,11 +166,11 @@ export function Timeline({
                         position: "absolute",
                         left: 0,
                         right: 0,
-                        top: clock.minutes * scale
+                        top: axisMinute(now, day) * scale
                       }}
                     >
                       <span className="now-marker" />
-                      <span className="now-label">{clock.label}</span>
+                      <span className="now-label">{axisLabel(now, timeZone, timeFormat)}</span>
                     </div>
                   )}
                 </div>
@@ -181,7 +180,7 @@ export function Timeline({
                   if (!seg) return null;
                   const segStart = new Date(seg.segmentStart);
                   const segEnd = new Date(seg.segmentEnd);
-                  const top = minutesOfDay(segStart.toISOString(), timeZone) * scale;
+                  const top = axisMinute(segStart, day) * scale;
                   const height = Math.max((segEnd.getTime() - segStart.getTime()) / 60_000 * scale, 28);
                   const columnLeft = getTaskColumnLeft(task._overlapColumn ?? 0, task._overlapTotalColumns ?? 1);
                   const columnWidth = getTaskColumnWidth(task._overlapTotalColumns ?? 1);
@@ -215,8 +214,9 @@ export function Timeline({
                 <div className="drop-zone" style={{ position: "absolute", inset: 0, pointerEvents: "none" }} />
                 {dragging && dragTarget?.dateKey === dateKey && (
                   <div className="calendar-drop-preview" style={{
-                    top: dragTarget.minutes * scale,
-                    height: Math.min((new Date(dragging.end) - new Date(dragging.start)) / 60000, 1440 - dragTarget.minutes) * scale
+                    top: (dragTarget.axisMinute ?? dragTarget.minutes) * scale,
+                    height: Math.min((new Date(dragging.end) - new Date(dragging.start)) / 60000,
+                      day.minutes - (dragTarget.axisMinute ?? dragTarget.minutes)) * scale
                   }} />
                 )}
               </div>

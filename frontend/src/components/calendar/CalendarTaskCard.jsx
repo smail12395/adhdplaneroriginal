@@ -10,9 +10,7 @@ import {
 } from "lucide-react";
 import {
   formatTime,
-  taskDurationMinutes,
-  minutesOfDay,
-  utcForLocal
+  taskDurationMinutes
 } from "../../lib/calendarUtils.js";
 import { taskPaintStyle } from "../../lib/taskPaint.js";
 import { taskPaint } from "@adhd-planner/core";
@@ -107,9 +105,11 @@ export function CalendarTaskCard({
     const column = cardRef.current.closest(".day-column");
     if (!column) return;
     const rect = column.getBoundingClientRect();
-    const scale = rect.height / 1440;
-    const startMin = task.scheduledStart ? minutesOfDay(task.scheduledStart, timeZone) : 0;
-    const endMin = task.scheduledEnd ? minutesOfDay(task.scheduledEnd, timeZone) : startMin + duration;
+    const dayMinutes = Number(column.dataset.dayMinutes) || 1440;
+    const dayStart = Number(column.dataset.startMs);
+    const scale = rect.height / dayMinutes;
+    const startMin = (new Date(task.scheduledStart).getTime() - dayStart) / 60000;
+    const endMin = (new Date(task.scheduledEnd).getTime() - dayStart) / 60000;
     setResizing(true);
     document.body.style.userSelect = "none";
 
@@ -120,7 +120,7 @@ export function CalendarTaskCard({
         const newStart = Math.min(Math.max(minutes, 0), endMin - 15);
         setResizeHeight((endMin - newStart) * scale);
       } else {
-        const newEnd = Math.max(minutes, startMin + 15);
+        const newEnd = Math.min(dayMinutes, Math.max(minutes, startMin + 15));
         setResizeHeight((newEnd - startMin) * scale);
       }
     };
@@ -139,13 +139,13 @@ export function CalendarTaskCard({
 
       if (edge === "top") {
         const newStartMin = Math.min(Math.max(minutes, 0), endMin - 15);
-        const newStart = utcForLocal(dateKey, Math.floor(newStartMin / 60), newStartMin % 60, timeZone);
+        const newStart = new Date(dayStart + newStartMin * 60000);
         if (newStart <= new Date(task.scheduledEnd)) {
           onResizeEnd(originalId, { scheduledStart: newStart.toISOString() });
         }
       } else {
-        const newEndMin = Math.max(minutes, startMin + 15);
-        const newEnd = utcForLocal(dateKey, Math.floor(newEndMin / 60), newEndMin % 60, timeZone);
+        const newEndMin = Math.min(dayMinutes, Math.max(minutes, startMin + 15));
+        const newEnd = new Date(dayStart + newEndMin * 60000);
         if (newEnd > new Date(task.scheduledStart)) {
           onResizeEnd(originalId, { scheduledEnd: newEnd.toISOString() });
         }
@@ -299,7 +299,7 @@ export function CalendarTaskCard({
         )}
       </div>
 
-      <div
+      {!segmentInfo || segmentInfo.isLast ? <div
         className="resize-handle resize-handle-bottom"
         style={{
           position: "absolute",
@@ -317,9 +317,9 @@ export function CalendarTaskCard({
         onPointerDown={(e) => startResize(e, "bottom")}
       >
         <span style={{ fontSize: 9, lineHeight: 1, opacity: 0.6 }}>↕</span>
-      </div>
+      </div> : null}
 
-      <div
+      {!segmentInfo || segmentInfo.isFirst ? <div
         className="resize-handle resize-handle-top"
         style={{
           position: "absolute",
@@ -337,7 +337,7 @@ export function CalendarTaskCard({
         onPointerDown={(e) => startResize(e, "top")}
       >
         <span style={{ fontSize: 9, lineHeight: 1, opacity: 0.6 }}>↕</span>
-      </div>
+      </div> : null}
     </div>
   );
 }

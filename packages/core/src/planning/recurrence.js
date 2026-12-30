@@ -1,7 +1,22 @@
 import {
   getLocalDateKey,
+  getTimeZoneParts,
+  dateKeyParts,
   zonedDateTimeToUtc
 } from "../timezones/timeZone.js";
+
+export function recurringSchedule(template, occurrenceDate, timeZone) {
+  if (!template.scheduledStart) return { scheduledStart: null, scheduledEnd: null };
+  const parts = getTimeZoneParts(template.scheduledStart, timeZone);
+  const [hour, minute] = (template.recurrence?.localTime || `${parts.hour}:${parts.minute}`).split(":").map(Number);
+  const scheduledStart = zonedDateTimeToUtc({
+    ...dateKeyParts(getLocalDateKey(occurrenceDate, timeZone)), hour, minute
+  }, timeZone);
+  const duration = template.scheduledEnd
+    ? new Date(template.scheduledEnd) - new Date(template.scheduledStart)
+    : (template.estimatedMinutes || 30) * 60000;
+  return { scheduledStart, scheduledEnd: new Date(+scheduledStart + duration) };
+}
 
 function dateDiffDays(a, b) {
   return Math.round((b - a) / 86_400_000);

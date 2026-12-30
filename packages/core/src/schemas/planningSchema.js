@@ -1,10 +1,13 @@
 import { z } from "zod";
+import { isValidTimeZone } from "../timezones/timeZone.js";
 
 export const recurrenceSchema = z.object({
   frequency: z.enum(["daily", "weekdays", "weekly", "selected-weekdays", "monthly", "custom"]),
   interval: z.number().int().min(1).max(365).default(1),
   weekdays: z.array(z.number().int().min(0).max(6)).max(7).optional(),
   startDate: z.string().datetime(),
+  timeZone: z.string().refine(isValidTimeZone, "Invalid IANA timezone").optional(),
+  localTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
   endDate: z.string().datetime().nullable().optional()
 }).superRefine((value, ctx) => {
   if (

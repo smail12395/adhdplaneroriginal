@@ -3,6 +3,8 @@ import {
   getTimeZoneParts,
   zonedDateTimeToUtc
 } from "@adhd-planner/core";
+import { currentDate } from "../lib/serverClock.js";
+import { useServerClock } from "../hooks/useServerClock.js";
 
 function addDateKey(dateKey, days) {
   const [year, month, day] = dateKey.split("-").map(Number);
@@ -42,13 +44,14 @@ export function DatePicker({
   label,
   value,
   onChange,
-  timeZone = "Africa/Casablanca",
+  timeZone = "UTC",
   locale = "en-US",
   includeTime = false,
   error,
   help,
   allowClear = true
 }) {
+  useServerClock();
   const dateKey = dateKeyFromValue(value, timeZone);
   let timeValue = "12:00";
   if (includeTime && value) {
@@ -74,7 +77,7 @@ export function DatePicker({
     onChange(utc.toISOString());
   }
 
-  const todayKey = getLocalDateKey(new Date(), timeZone);
+  const todayKey = getLocalDateKey(currentDate(), timeZone);
 
   return (
     <div className="date-picker-field">

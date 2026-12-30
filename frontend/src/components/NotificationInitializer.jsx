@@ -9,10 +9,18 @@ export function NotificationInitializer() {
   const refresh = useNotificationStore(state => state.refresh);
   const userId = user?._id || user?.id;
   const enabled = user?.preferences?.notifications !== false;
+  const timeZone = user?.timeZone;
+  const syncTimezone = useAuthStore(state => state.syncTimezone);
   useEffect(() => {
-    if (userId) void initialize(userId, enabled);
-    else reset();
-  }, [userId, enabled, initialize, reset]);
+    let active = true;
+    if (userId) {
+      void (async () => {
+        await syncTimezone();
+        if (active) await initialize(userId, enabled, false, useAuthStore.getState().user?.timeZone);
+      })();
+    } else reset();
+    return () => { active = false; };
+  }, [userId, enabled, timeZone, syncTimezone, initialize, reset]);
   useEffect(() => {
     window.addEventListener("planner-tasks-changed", refresh);
     return () => window.removeEventListener("planner-tasks-changed", refresh);

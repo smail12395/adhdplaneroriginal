@@ -431,32 +431,55 @@ Pages:
 
 ## Timezone handling update
 
-- Removed hardcoded `Africa/Casablanca` default; fallback is now `UTC`.
-- Backend (`userService`, `plannerService`, `User` model) uses UTC when no tz stored.
-- Frontend detects via `Intl.DateTimeFormat` and persists to DB on change.
-- No external timezone API; DB is authoritative after first detection.
+### Account settings and migration
 
-### Frontend
+- `timeZone` is the canonical IANA timezone. New accounts use automatic
+  mode and initially fall back to UTC until device detection completes.
+- `timeZoneMode` can be automatic or manual. Automatic mode follows the
+  active device on session initialization and when the app regains focus.
+  Manual mode preserves the selected zone across devices.
+- Existing accounts without a mode are treated as manual to preserve their
+  existing selection. The legacy `timezone` field remains readable during
+  migration and is no longer written by settings updates.
+- Automatic mode uses the most recently active device's zone for the account.
+  Users who need a stable zone across devices should select manual mode.
+- The migration script is available from the repository root with
+  `npm run migrate:timezones -w backend` for a dry run. After reviewing the
+  result and backing up the collection, use `-- --apply` to write changes.
+  Conflicting values are skipped unless `--prefer-canonical` or
+  `--prefer-legacy` is explicitly supplied. Invalid values are skipped.
+  Review conflicts before choosing a policy. The migration has not been
+  executed against the deployed database.
 
-- `frontend/src/App.jsx` — Calendar route.
-- `frontend/src/components/PageShell.jsx` — Calendar nav item.
-- `frontend/src/lib/api.js` — added `getTaskCategories`.
-- `frontend/src/lib/calendarUtils.js` — NEW shared calendar date/time helpers.
-- `frontend/src/hooks/useCalendar.js` — NEW shared scheduling engine hook.
-- `frontend/src/components/calendar/*.jsx` — NEW calendar UI components.
-- `frontend/src/pages/Calendar.jsx` — NEW Main Calendar page.
-- `frontend/src/pages/DailyPlanner.jsx` — rewritten as single-day timeline.
-- `frontend/src/pages/WeeklyPlanner.jsx` — rewritten as seven-day timeline.
-- `frontend/src/pages/Tasks.jsx` — UI redesign + working category filter.
-- `frontend/src/styles.css` — calendar styles.
+### Calendar and clock
 
-### Backend
+- Main Calendar, Daily Planner and Weekly Planner share the same selected
+  timezone and timeline. Local date keys are advanced as calendar dates;
+  UTC query boundaries are calculated for the selected IANA zone.
+- Day timelines use elapsed minutes between local midnights. DST transition
+  days can have 23 or 25 hours, and transition labels include UTC offsets.
+  Dragging, resizing and slot creation use the same time axis.
+- Local times in a DST gap move forward by the gap. Ambiguous repeated
+  times entered in a form choose the earlier instant. Timeline slots can
+  identify either occurrence directly.
+- The browser samples the existing health endpoint at session initialization
+  and on focus or visibility changes after five minutes. The current-time
+  indicator advances locally using monotonic elapsed time, updating every
+  15 seconds. If sampling fails, the device clock is used until a later
+  successful sample. No server timer or continuous polling is required.
+- Task timestamps remain UTC instants. Recurring templates preserve an IANA
+  zone and local start time so generated occurrences retain their wall time
+  across DST. Legacy templates use the account zone when no series zone exists.
+- Daily reminders use the account timezone. Initialization waits for device
+  timezone synchronization before syncing reminders.
 
-- `backend/src/controllers/taskController.js` — added `categories`.
-- `backend/src/repositories/taskRepository.js` — scheduled range filter,
-  case-insensitive category, `listCategories`.
-- `backend/src/routes/taskRoutes.js` — added `GET /tasks/categories`.
+### Verification
 
-### Shared core
-
-- `packages/core/src/schemas/taskSchema.js` — `scheduledFrom`/`scheduledTo`.
+- Backend and frontend test suites and the production build passed.
+- Tests cover six regions, date and week boundaries, DST gaps and repeated
+  hours, recurring schedules, timeline drag coordinates and clock drift.
+- Browser checks confirmed matching current-time labels in the Main Calendar,
+  Daily Planner and Weekly Planner after switching the test account to Tokyo.
+  The original timezone was restored. Daily next-day and Today navigation
+  were also checked.
+- A production database migration and live DST transition test remain unrun.

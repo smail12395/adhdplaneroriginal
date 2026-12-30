@@ -22,8 +22,8 @@ export const useNotificationStore = create((set, get) => ({
       if (activeKey === key) set({ error: error.message });
     }
   },
-  initialize: (userId, enabled, force = false) => {
-    const key = `${userId}:${enabled}`;
+  initialize: (userId, enabled, force = false, timeZone = "") => {
+    const key = `${userId}:${enabled}:${timeZone}`;
     if (!force && activeKey === key && initialization) return initialization;
     activeKey = key;
     set({ count: 0, error: null });

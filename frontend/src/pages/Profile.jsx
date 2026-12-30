@@ -17,6 +17,7 @@ import { api } from "../lib/api.js";
 import { useAuthStore } from "../store/authStore.js";
 import { applyAppearance } from "../lib/appearance.js";
 import { ProfileAvatar } from "../components/ProfileAvatar.jsx";
+import { isValidTimeZone } from "@adhd-planner/core";
 
 const FALLBACK_TIMEZONES = [
   "Africa/Casablanca",
@@ -58,7 +59,8 @@ export default function Profile() {
   const [form, setForm] = useState({
     name: "",
     avatar: "",
-    timeZone: "Africa/Casablanca",
+    timeZone: "UTC",
+    timeZoneMode: "manual",
     locale: "en-US",
     timeFormat: "24h",
     preferences: {
@@ -91,7 +93,8 @@ export default function Profile() {
         setForm({
           name: profile.name || "",
           avatar: profile.avatar || "",
-          timeZone: profile.timeZone || profile.timezone || "Africa/Casablanca",
+          timeZone: profile.timeZone || profile.timezone || "UTC",
+          timeZoneMode: profile.timeZoneMode || "manual",
           locale: profile.locale || "en-US",
           timeFormat: profile.timeFormat || "24h",
           preferences: {
@@ -141,6 +144,7 @@ export default function Profile() {
         name: form.name,
         avatar: form.avatar || null,
         timeZone: form.timeZone,
+        timeZoneMode: form.timeZoneMode,
         locale: form.locale,
         timeFormat: form.timeFormat,
         preferences: form.preferences
@@ -252,9 +256,19 @@ export default function Profile() {
                 <div><div className="eyebrow">TIME & LANGUAGE</div><h2>Local preferences</h2></div>
               </div>
               <label className="field-label">TIMEZONE</label>
-              <select className="input" value={form.timeZone} onChange={(e) => setForm({ ...form, timeZone: e.target.value })}>
-                {timeZones.map((zone) => <option key={zone} value={zone}>{zone}</option>)}
+              <select className="input" aria-label="Timezone mode" value={form.timeZoneMode} onChange={(e) => {
+                const mode = e.target.value;
+                const detected = Intl.DateTimeFormat().resolvedOptions().timeZone;
+                setForm({ ...form, timeZoneMode: mode, timeZone: mode === "automatic" && isValidTimeZone(detected) ? detected : form.timeZone });
+              }}>
+                <option value="automatic">Automatic · follow this device</option>
+                <option value="manual">Manual · keep selected timezone</option>
               </select>
+              <select className="input" aria-label="Timezone" value={form.timeZone} disabled={form.timeZoneMode === "automatic"}
+                onChange={(e) => setForm({ ...form, timeZone: e.target.value })}>
+                {[...new Set([form.timeZone, ...timeZones, "UTC"])].map((zone) => <option key={zone} value={zone}>{zone}</option>)}
+              </select>
+              <small>Automatic mode follows the device timezone. Manual mode stays fixed while traveling.</small>
               <label className="field-label">LANGUAGE / LOCALE</label>
               <input className="input" value={form.locale} onChange={(e) => setForm({ ...form, locale: e.target.value })} />
               <label className="field-label">TIME FORMAT</label>

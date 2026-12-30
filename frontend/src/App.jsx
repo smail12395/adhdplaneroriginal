@@ -15,6 +15,7 @@ import DailyPlanner from "./pages/DailyPlanner.jsx";
 import WeeklyPlanner from "./pages/WeeklyPlanner.jsx";
 import { ToastHost } from "./components/ToastHost.jsx";
 import { NotificationInitializer } from "./components/NotificationInitializer.jsx";
+import { ClockInitializer } from "./components/ClockInitializer.jsx";
 
 function ResponsiveDesign() {
   return (
@@ -125,7 +126,7 @@ export default function App() {
 
   useEffect(() => {
     const sync = () => {
-      void syncTimezone();
+      if (document.visibilityState === "visible") void syncTimezone();
     };
     window.addEventListener("focus", sync);
     document.addEventListener("visibilitychange", sync);
@@ -140,6 +141,7 @@ export default function App() {
       <ResponsiveDesign />
       <ToastHost />
       <NotificationInitializer />
+      <ClockInitializer />
       <AuthErrorBoundary>
         <Routes>
           <Route path="/login" element={<GuestRoute><Login /></GuestRoute>} />

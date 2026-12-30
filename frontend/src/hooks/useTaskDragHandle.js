@@ -16,9 +16,10 @@ export function useTaskDragHandle(onDragStart) {
     const column = event.currentTarget.closest(".day-column");
     const rect = column?.getBoundingClientRect();
     const segmentStart = info.segmentStart && new Date(info.segmentStart);
+    const cardRect = event.currentTarget.getBoundingClientRect();
+    const dayMinutes = Number(column?.dataset.dayMinutes) || 1440;
     const grabOffsetMinutes = rect?.height && segmentStart
-      ? (segmentStart - new Date(task.scheduledStart)) / 60000 + (y - rect.top) / rect.height * 1440
-        - (info.segmentMinute || 0)
+      ? (segmentStart - new Date(task.scheduledStart)) / 60000 + (y - cardRect.top) / rect.height * dayMinutes
       : 0;
     function move(e) {
       if (e.pointerId !== pointerId || moved.current) return;

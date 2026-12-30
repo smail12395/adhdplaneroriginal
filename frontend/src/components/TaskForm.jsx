@@ -2,10 +2,12 @@ import { useState } from "react";
 import { DatePicker } from "./DatePicker.jsx";
 import { randomTaskColor, taskColor } from "@adhd-planner/core";
 import { useAuthStore } from "../store/authStore.js";
+import { currentDate } from "../lib/serverClock.js";
+import { startOfDayUtc } from "../lib/calendarUtils.js";
 
 export function TaskForm({ initial = {}, onSubmit, onCancel, submitLabel = "Save task" }) {
   const user = useAuthStore((state) => state.user);
-  const timeZone = user?.timeZone || user?.timezone || "Africa/Casablanca";
+  const timeZone = user?.timeZone || user?.timezone || "UTC";
   const locale = user?.locale || "en-US";
   const [form, setForm] = useState(() => ({
     title: initial.title || "",
@@ -71,10 +73,11 @@ export function TaskForm({ initial = {}, onSubmit, onCancel, submitLabel = "Save
       scheduledEnd: form.scheduledEnd || null
     };
     if (form.recurrenceFrequency) {
-      const startDate = form.dueDate
-        ? new Date(form.dueDate)
-        : new Date();
-      const defaultWeekday = startDate.getDay();
+      const startDate = form.scheduledStart ? new Date(form.scheduledStart) :
+        form.dueDate && /^\d{4}-\d{2}-\d{2}$/.test(form.dueDate)
+          ? startOfDayUtc(form.dueDate, timeZone) : form.dueDate ? new Date(form.dueDate) : currentDate();
+      const weekday = new Intl.DateTimeFormat("en-US", { timeZone, weekday: "short" }).format(startDate);
+      const defaultWeekday = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(weekday);
       payload.recurrence = {
         frequency: form.recurrenceFrequency,
         interval: Number(form.recurrenceInterval) || 1,
@@ -83,7 +86,8 @@ export function TaskForm({ initial = {}, onSubmit, onCancel, submitLabel = "Save
             ? form.recurrenceWeekdays
             : [defaultWeekday]
           : undefined,
-        startDate: startDate.toISOString()
+        startDate: initial.recurrence?.startDate || startDate.toISOString(),
+        timeZone: initial.recurrence?.timeZone || timeZone
       };
     } else if (initial.recurrence) {
       payload.recurrence = null;

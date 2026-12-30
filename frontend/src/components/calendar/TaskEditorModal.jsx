@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { Plus, ChevronLeft, X, Clock, CalendarDays, Pin } from "lucide-react";
 import { TaskForm } from "../TaskForm.jsx";
-import { startOfDayUtc } from "../../lib/calendarUtils.js";
+import { startOfDayUtc, utcForLocal } from "../../lib/calendarUtils.js";
 import { taskColor } from "@adhd-planner/core";
 
 export function TaskEditorModal({
@@ -11,6 +11,7 @@ export function TaskEditorModal({
   task,
   dateKey,
   minutes,
+  startInstant,
   timeZone,
   onSave,
   onClose
@@ -32,13 +33,13 @@ export function TaskEditorModal({
         dueDate: task.dueDate || null,
         scheduledStart: task.scheduledStart || null,
         scheduledEnd: task.scheduledEnd || null,
-        recurrence: null
+        recurrence: task.recurrence || null
       });
       return;
     }
-    const start = minutes != null
-      ? new Date(startOfDayUtc(dateKey, timeZone).getTime() + minutes * 60_000)
-      : new Date(startOfDayUtc(dateKey, timeZone).getTime() + 9 * 60 * 60_000);
+    const localMinute = minutes ?? 540;
+    const start = startInstant ? new Date(startInstant) :
+      utcForLocal(dateKey, Math.floor(localMinute / 60), localMinute % 60, timeZone);
     const end = new Date(start.getTime() + 30 * 60_000);
     setInitial({
       title: "",
@@ -53,7 +54,7 @@ export function TaskEditorModal({
       scheduledEnd: end.toISOString(),
       recurrence: null
     });
-  }, [open, mode, task, dateKey, minutes, timeZone]);
+  }, [open, mode, task, dateKey, minutes, startInstant, timeZone]);
 
   if (!open || !initial) return null;
 

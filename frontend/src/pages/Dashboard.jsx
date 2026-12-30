@@ -11,8 +11,14 @@ import { rankTasks } from "@adhd-planner/core";
 import { api } from "../lib/api.js";
 import { GettingStarted } from "../components/GettingStarted.jsx";
 import { DeleteAllTasks } from "../components/DeleteAllTasks.jsx";
+import { useAuthStore } from "../store/authStore.js";
+import { useServerClock } from "../hooks/useServerClock.js";
+import { currentDate } from "../lib/serverClock.js";
 
 export default function Dashboard() {
+  const user = useAuthStore(state => state.user);
+  useServerClock();
+  const timeZone = user?.timeZone || user?.timezone || "UTC";
   const navigate = useNavigate();
   const [tasks, setTasks] = useState([]);
   const [connected, setConnected] = useState(false);
@@ -102,8 +108,8 @@ export default function Dashboard() {
             </div>
             <div className="date-card">
               <span>TODAY</span>
-              <strong>{new Intl.DateTimeFormat("en", { weekday: "long" }).format(new Date())}</strong>
-              <small>{new Intl.DateTimeFormat("en", { month: "long", day: "numeric", year: "numeric" }).format(new Date())}</small>
+              <strong>{new Intl.DateTimeFormat("en", { timeZone, weekday: "long" }).format(currentDate())}</strong>
+              <small>{new Intl.DateTimeFormat("en", { timeZone, month: "long", day: "numeric", year: "numeric" }).format(currentDate())}</small>
             </div>
           </section>
 

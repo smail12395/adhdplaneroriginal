@@ -10,6 +10,8 @@ const recurrenceSchema = new mongoose.Schema(
     interval: { type: Number, min: 1, max: 365, default: 1 },
     weekdays: [{ type: Number, min: 0, max: 6 }],
     startDate: { type: Date },
+    timeZone: { type: String },
+    localTime: { type: String },
     endDate: { type: Date }
   },
   { _id: false }

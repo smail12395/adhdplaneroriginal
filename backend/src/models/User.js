@@ -19,7 +19,6 @@ const userSchema = new mongoose.Schema(
     authProviders: [{ type: String, enum: ["local", "google"], default: ["local"] }],
     timezone: {
       type: String,
-      default: "UTC",
       validate: {
         validator: isValidTimeZone,
         message: "Invalid IANA timezone"
@@ -27,12 +26,13 @@ const userSchema = new mongoose.Schema(
     },
     timeZone: {
       type: String,
-      default: "UTC",
+      default: function () { return this.timezone || "UTC"; },
       validate: {
         validator: isValidTimeZone,
         message: "Invalid IANA timezone"
       }
     },
+    timeZoneMode: { type: String, enum: ["automatic", "manual"] },
     locale: { type: String, default: "en-US", trim: true, maxlength: 35 },
     timeFormat: { type: String, enum: ["12h", "24h"], default: "24h" },
     preferences: {
@@ -63,6 +63,11 @@ const userSchema = new mongoose.Schema(
 // still keeping uniqueness when a googleId is present.
 userSchema.index({ googleId: 1 }, { unique: true, sparse: true });
 
+userSchema.pre("validate", function (next) {
+  if (this.isNew && !this.timeZoneMode) this.timeZoneMode = "automatic";
+  next();
+});
+
 // Hash the password before saving whenever it is set or modified.
 userSchema.pre("save", async function (next) {
   if (!this.isModified("passwordHash") || !this.passwordHash) {
@@ -77,6 +82,9 @@ userSchema.pre("save", async function (next) {
 userSchema.methods.toJSON = function () {
   const obj = this.toObject();
   delete obj.passwordHash;
+  obj.timeZone = obj.timeZone || obj.timezone || "UTC";
+  obj.timeZoneMode = obj.timeZoneMode || "manual";
+  delete obj.timezone;
   return obj;
 };
 

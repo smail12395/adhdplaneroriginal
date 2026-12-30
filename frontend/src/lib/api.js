@@ -192,6 +192,7 @@ function queryString(query = {}) {
 }
 
 export const api = {
+  getServerTime: () => request("/health"),
   syncNotifications: () => request("/notifications/sync-daily", { method: "POST" }),
   getNotifications: (limit = 30) => request(`/notifications${queryString({ limit })}`),
   getUnreadCount: () => request("/notifications/unread-count"),

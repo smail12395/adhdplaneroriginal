@@ -5,10 +5,27 @@ import {
   recurringGenerateSchema,
   rescheduleSchema,
   getRecurrenceDates,
+  getTimeZoneParts,
+  recurringSchedule,
+  isValidTimeZone,
   taskListQuerySchema
 } from "@adhd-planner/core";
 import { taskRepository } from "../repositories/taskRepository.js";
 import { reminderService } from "./notificationService.js";
+import { User } from "../models/User.js";
+
+async function prepareRecurrence(recurrence, scheduledStart, userId) {
+  if (!recurrence) return undefined;
+  const user = await User.findById(userId).select("timeZone timezone").lean();
+  const candidate = recurrence.timeZone || user?.timeZone || user?.timezone;
+  const timeZone = isValidTimeZone(candidate) ? candidate : "UTC";
+  const parts = scheduledStart ? getTimeZoneParts(new Date(scheduledStart), timeZone) : null;
+  const localTime = parts
+    ? `${String(parts.hour).padStart(2, "0")}:${String(parts.minute).padStart(2, "0")}`
+    : recurrence.localTime || undefined;
+  return { ...recurrence, timeZone, localTime, startDate: new Date(recurrence.startDate),
+    endDate: recurrence.endDate ? new Date(recurrence.endDate) : undefined };
+}
 
 async function syncRemindersAfterTaskChange(userId, task, series = false) {
   try {
@@ -91,15 +108,7 @@ export const taskService = {
       scheduledEnd: data.scheduledEnd
         ? new Date(data.scheduledEnd)
         : null,
-      recurrence: data.recurrence
-        ? {
-            ...data.recurrence,
-            startDate: new Date(data.recurrence.startDate),
-            endDate: data.recurrence.endDate
-              ? new Date(data.recurrence.endDate)
-              : undefined
-          }
-        : undefined
+      recurrence: await prepareRecurrence(data.recurrence, data.scheduledStart, userId)
     });
     await syncRemindersAfterTaskChange(userId, task);
     return task;
@@ -132,14 +141,9 @@ export const taskService = {
         : null;
     }
     if (data.recurrence !== undefined) {
+      const existingTask = await taskRepository.getById(id, userId);
       data.recurrence = data.recurrence
-        ? {
-            ...data.recurrence,
-            startDate: new Date(data.recurrence.startDate),
-            endDate: data.recurrence.endDate
-              ? new Date(data.recurrence.endDate)
-              : undefined
-          }
+        ? await prepareRecurrence(data.recurrence, data.scheduledStart ?? existingTask?.scheduledStart, userId)
         : null;
     }
     if (data.status === "completed") {
@@ -215,13 +219,15 @@ export const taskService = {
     let generated = 0;
 
     for (const template of templates) {
+      const seriesZone = template.recurrence.timeZone || timeZone || "UTC";
       const dates = getRecurrenceDates(
         template.recurrence,
         from,
         to,
-        timeZone
+        seriesZone
       );
       for (const occurrenceDate of dates) {
+        const schedule = recurringSchedule(template, occurrenceDate, seriesZone);
         const result = await taskRepository.upsertOccurrence({
           userId,
           title: template.title,
@@ -230,6 +236,7 @@ export const taskService = {
           priority: template.priority,
           status: "todo",
           dueDate: occurrenceDate,
+          ...schedule,
           estimatedMinutes: template.estimatedMinutes,
           actualMinutes: null,
           energyRequired: template.energyRequired,

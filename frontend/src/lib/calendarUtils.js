@@ -3,8 +3,12 @@ import {
   getLocalDayRange,
   getLocalWeekRange,
   zonedDateTimeToUtc,
-  getTimeZoneParts
+  getTimeZoneParts,
+  addLocalDays,
+  localDateRange,
+  localWeekStart
 } from "@adhd-planner/core";
+import { currentDate } from "./serverClock.js";
 
 export {
   getLocalDateKey,
@@ -33,61 +37,38 @@ export function utcDateForKey(dateKey) {
 }
 
 export function dayRange(dateKey, timeZone) {
-  return getLocalDayRange(utcDateForKey(dateKey), timeZone);
+  return localDateRange(dateKey, timeZone);
 }
 
 export function todayKey(timeZone) {
-  return getLocalDateKey(new Date(), timeZone);
+  return getLocalDateKey(currentDate(), timeZone);
 }
 
 export function weekDays(dateKey, timeZone, firstDayOfWeek = 1) {
-  const range = getLocalWeekRange(utcDateForKey(dateKey), timeZone, firstDayOfWeek);
-  const days = [];
-  let cursor = new Date(range.start);
-  const end = new Date(range.end);
-  while (cursor < end) {
-    days.push({ date: new Date(cursor), key: getLocalDateKey(cursor, timeZone) });
-    cursor = new Date(cursor.getTime() + DAY_MS);
-  }
-  return { range, days };
+  const first = localWeekStart(dateKey, firstDayOfWeek);
+  const days = Array.from({ length: 7 }, (_, index) => {
+    const key = addLocalDays(first, index);
+    return { key, date: utcDateForKey(key) };
+  });
+  return { range: { start: startOfDayUtc(first, timeZone), end: startOfDayUtc(addLocalDays(first, 7), timeZone) }, days };
 }
 
 export function monthGrid(year, month, timeZone, firstDayOfWeek = 1) {
-  const firstOfMonth = new Date(Date.UTC(year, month - 1, 1));
-  const lastOfMonth = new Date(Date.UTC(year, month, 0));
+  const firstKey = `${year}-${String(month).padStart(2, "0")}-01`;
+  const nextMonth = new Date(Date.UTC(year, month, 1));
+  const nextKey = `${nextMonth.getUTCFullYear()}-${String(nextMonth.getUTCMonth() + 1).padStart(2, "0")}-01`;
   const today = todayKey(timeZone);
-
-  // Grid starts on the first day of the week containing the 1st of month.
-  const startLocal = getLocalWeekRange(firstOfMonth, timeZone, firstDayOfWeek).start;
+  const first = localWeekStart(firstKey, firstDayOfWeek);
   const grid = [];
-  let week = [];
-  let cursor = new Date(startLocal);
-
-  while (true) {
-    const key = getLocalDateKey(cursor, timeZone);
-    const inMonth =
-      cursor.getUTCFullYear() === year && cursor.getUTCMonth() === month - 1;
-    week.push({
-      date: new Date(cursor),
-      key,
-      inMonth,
-      today: key === today
-    });
-    if (week.length === 7) {
-      grid.push(week);
-      week = [];
-    }
-    if (cursor >= lastOfMonth && week.length > 0) break;
-    cursor = new Date(cursor.getTime() + DAY_MS);
+  for (let key = first; key < nextKey || !grid.length || grid.at(-1).length < 7; key = addLocalDays(key, 1)) {
+    if (!grid.length || grid.at(-1).length === 7) grid.push([]);
+    grid.at(-1).push({ key, date: utcDateForKey(key), inMonth: key >= firstKey && key < nextKey, today: key === today });
   }
-  if (week.length) grid.push(week);
-  return { grid, firstOfMonth, lastOfMonth, today };
+  return { grid, firstOfMonth: utcDateForKey(firstKey), lastOfMonth: utcDateForKey(addLocalDays(nextKey, -1)), today };
 }
 
 export function addDays(dateKey, days) {
-  const { year, month, day } = parseDateKey(dateKey);
-  const next = new Date(Date.UTC(year, month - 1, day + days));
-  return `${next.getUTCFullYear()}-${String(next.getUTCMonth() + 1).padStart(2, "0")}-${String(next.getUTCDate()).padStart(2, "0")}`;
+  return addLocalDays(dateKey, days);
 }
 
 export function minutesOfDay(utcIso, timeZone) {
@@ -118,6 +99,7 @@ export function formatDayHeader(dateKey, locale, timeZone) {
 
 export function formatMonthLabel(year, month, locale) {
   return new Intl.DateTimeFormat(locale || undefined, {
+    timeZone: "UTC",
     month: "long",
     year: "numeric"
   }).format(new Date(Date.UTC(year, month - 1, 1)));
@@ -206,7 +188,7 @@ export function splitTaskIntoDays(task, timeZone) {
   if (!start || !end || end <= start) return null;
 
   const startKey = getLocalDateKey(start, timeZone);
-  const endKey = getLocalDateKey(end, timeZone);
+  const endKey = getLocalDateKey(new Date(end.getTime() - 1), timeZone);
 
   if (startKey === endKey) {
     return [
@@ -246,7 +228,7 @@ export function splitTaskIntoDays(task, timeZone) {
     if (isLast) {
       segEnd = end;
     } else {
-      segEnd = getDayEndUtc(dayKey, timeZone);
+      segEnd = startOfDayUtc(addLocalDays(dayKey, 1), timeZone);
     }
 
     segments.push({
@@ -264,9 +246,7 @@ export function splitTaskIntoDays(task, timeZone) {
 
     if (isLast) break;
 
-    const nextDay = new Date(getDayStartUtc(dayKey, timeZone));
-    nextDay.setUTCDate(nextDay.getUTCDate() + 1);
-    cursor = nextDay;
+    cursor = startOfDayUtc(addLocalDays(dayKey, 1), timeZone);
     dayIndex += 1;
   }
 

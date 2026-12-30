@@ -7,6 +7,7 @@ export function MonthView({
   dateKey,
   timeZone,
   timeFormat,
+  firstDayOfWeek = 1,
   tasksByDate,
   onDateSelect,
   onDragStart,
@@ -18,7 +19,7 @@ export function MonthView({
   cancelDrag
 }) {
   const [year, month] = dateKey.split("-").map(Number);
-  const { grid } = monthGrid(year, month, timeZone, 1);
+  const { grid } = monthGrid(year, month, timeZone, firstDayOfWeek);
 
   return (<>
     <div className="month-view" style={{ display: "grid", gap: 0, border: "1px solid #f0f0eb", borderRadius: 13, background: "#fff" }}>

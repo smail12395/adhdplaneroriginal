@@ -3,6 +3,7 @@ import { calendarDropTarget, movedSchedule, existingTaskSchedules } from "../lib
 import {
   addDays,
   dayRange,
+  weekDays,
   todayKey,
   utcForLocal,
   minutesOfDay,
@@ -13,22 +14,31 @@ import {
   DEFAULT_DURATION_MINUTES,
   DEFAULT_START_HOUR
 } from "../lib/calendarUtils.js";
-import { monthGrid, getLocalWeekRange, getLocalDateKey } from "../lib/calendarUtils.js";
+import { monthGrid, getLocalDateKey } from "../lib/calendarUtils.js";
 import { api } from "../lib/api.js";
 import { notify } from "../lib/toast.js";
+import { useServerClock } from "./useServerClock.js";
 
 const DEFAULT_VIEW = "week";
 
 export function useCalendar({ user, view = DEFAULT_VIEW, initialDate }) {
-  const timeZone = user?.timeZone || user?.timezone || "Africa/Casablanca";
+  const timeZone = user?.timeZone || user?.timezone || "UTC";
   const timeFormat = user?.timeFormat || "24h";
   const firstDayOfWeek = user?.preferences?.firstDayOfWeek ?? 1;
+  const clockVersion = useServerClock();
+  const previousToday = useRef(todayKey(timeZone));
 
   const [tasks, setTasks] = useState([]);
   const [categories, setCategories] = useState([]);
   const [selectedDate, setSelectedDate] = useState(
     initialDate || todayKey(timeZone)
   );
+  useEffect(() => {
+    const today = todayKey(timeZone);
+    const previous = previousToday.current;
+    previousToday.current = today;
+    if (today !== previous) setSelectedDate(selected => selected === previous ? today : selected);
+  }, [timeZone, clockVersion]);
   const [calendarView, setCalendarView] = useState(view);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -45,28 +55,13 @@ export function useCalendar({ user, view = DEFAULT_VIEW, initialDate }) {
   function rangeForView(dateKey, view) {
     if (view === "day") return dayRange(dateKey, timeZone);
     if (view === "week") {
-      const { range } = weekDaysLocal(dateKey, timeZone, firstDayOfWeek);
+      const { range } = weekDays(dateKey, timeZone, firstDayOfWeek);
       return range;
     }
     const grid = monthGridLocal(dateKey, timeZone, firstDayOfWeek);
-    const start = new Date(grid[0][0].date);
-    const end = new Date(grid[grid.length - 1][6].date);
-    end.setDate(end.getDate() + 1);
+    const start = startOfDayUtc(grid[0][0].key, timeZone);
+    const end = startOfDayUtc(addDays(grid.at(-1).at(-1).key, 1), timeZone);
     return { start, end };
-  }
-
-  function weekDaysLocal(dateKey, timeZone, firstDayOfWeek) {
-    const [year, month, day] = dateKey.split("-").map(Number);
-    const date = new Date(Date.UTC(year, month - 1, day));
-    const range = getLocalWeekRange(date, timeZone, firstDayOfWeek);
-    const days = [];
-    let cursor = new Date(range.start);
-    const end = new Date(range.end);
-    while (cursor < end) {
-      days.push({ date: new Date(cursor), key: getLocalDateKey(cursor, timeZone) });
-      cursor = new Date(cursor.getTime() + 86_400_000);
-    }
-    return { range, days };
   }
 
   function monthGridLocal(dateKey, timeZone, firstDayOfWeek) {
@@ -361,9 +356,9 @@ export function useCalendar({ user, view = DEFAULT_VIEW, initialDate }) {
 
   dragHandlers.current = { end: onDragEnd, cancel: cancelDrag };
 
-  function openCreateEditor({ dateKey, minutes } = {}) {
+  function openCreateEditor({ dateKey, minutes, startInstant } = {}) {
     const startMinutes = minutes != null ? minutes : DEFAULT_START_HOUR * 60;
-    setOpenEditor({ mode: "create", dateKey, minutes: startMinutes });
+    setOpenEditor({ mode: "create", dateKey, minutes: startMinutes, startInstant });
     setSelectorTarget({ dateKey, minutes: startMinutes });
   }
 

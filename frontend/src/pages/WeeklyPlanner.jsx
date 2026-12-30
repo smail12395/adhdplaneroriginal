@@ -1,6 +1,5 @@
-import { useMemo, useState, useEffect } from "react";
+import { useMemo } from "react";
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
-import { getLocalDateKey } from "@adhd-planner/core";
 import { PageShell } from "../components/PageShell.jsx";
 import { Timeline } from "../components/calendar/Timeline.jsx";
 import { CalendarHeader } from "../components/calendar/CalendarHeader.jsx";
@@ -14,10 +13,9 @@ import { todayKey } from "../lib/calendarUtils.js";
 
 export default function WeeklyPlanner() {
   const user = useAuthStore((state) => state.user);
-  const timeZone = user?.timeZone || user?.timezone || "Africa/Casablanca";
-  const [date, setDate] = useState(() => getLocalDateKey(new Date(), timeZone));
+  const timeZone = user?.timeZone || user?.timezone || "UTC";
 
-  const calendar = useCalendar({ user, view: "week", initialDate: date });
+  const calendar = useCalendar({ user, view: "week" });
 
   const {
     tasks,
@@ -77,6 +75,7 @@ export default function WeeklyPlanner() {
       {error && <div className="notice error">{error}</div>}
 
       <CalendarHeader
+        firstDayOfWeek={calendar.firstDayOfWeek}
         view="week"
         dateKey={selectedDate}
         timeZone={timeZone}
@@ -135,6 +134,7 @@ export default function WeeklyPlanner() {
         task={calendar.openEditor?.mode === "edit" ? calendar.openEditor.task : undefined}
         dateKey={calendar.openEditor?.dateKey}
         minutes={calendar.openEditor?.minutes}
+        startInstant={calendar.openEditor?.startInstant}
         timeZone={timeZone}
         onSave={async (payload) => {
           if (calendar.openEditor.mode === "edit") {

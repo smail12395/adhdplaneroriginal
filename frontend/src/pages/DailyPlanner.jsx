@@ -1,6 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import { ChevronLeft, ChevronRight, CheckCircle2, Plus, CalendarDays } from "lucide-react";
-import { getLocalDateKey } from "@adhd-planner/core";
 import { PageShell } from "../components/PageShell.jsx";
 import { Timeline } from "../components/calendar/Timeline.jsx";
 import { TaskEditorModal } from "../components/calendar/TaskEditorModal.jsx";
@@ -13,10 +12,9 @@ import { taskPaintStyle } from "../lib/taskPaint.js";
 
 export default function DailyPlanner() {
   const user = useAuthStore((state) => state.user);
-  const timeZone = user?.timeZone || user?.timezone || "Africa/Casablanca";
-  const [date] = useState(() => getLocalDateKey(new Date(), timeZone));
+  const timeZone = user?.timeZone || user?.timezone || "UTC";
 
-  const calendar = useCalendar({ user, view: "day", initialDate: date });
+  const calendar = useCalendar({ user, view: "day" });
 
   const {
     tasks,
@@ -60,10 +58,6 @@ export default function DailyPlanner() {
       })
       .slice(0, 3);
   }, [dayTasks]);
-
-  useEffect(() => {
-    if (date !== selectedDate) setSelectedDate(date);
-  }, [date, selectedDate, setSelectedDate]);
 
   function prevDay() {
     navigate(-1, "day");
@@ -201,6 +195,7 @@ export default function DailyPlanner() {
         task={calendar.openEditor?.mode === "edit" ? calendar.openEditor.task : undefined}
         dateKey={calendar.openEditor?.dateKey}
         minutes={calendar.openEditor?.minutes}
+        startInstant={calendar.openEditor?.startInstant}
         timeZone={timeZone}
         onSave={async (payload) => {
           if (calendar.openEditor.mode === "edit") {

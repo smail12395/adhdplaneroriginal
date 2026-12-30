@@ -46,8 +46,10 @@ export const userService = {
     if (data.avatar !== undefined) user.avatar = data.avatar;
     if (data.timeZone !== undefined) {
       user.timeZone = data.timeZone;
-      user.timezone = data.timeZone;
+      user.timezone = undefined;
     }
+    if (data.timeZoneMode !== undefined) user.timeZoneMode = data.timeZoneMode;
+    else if (data.timeZone !== undefined) user.timeZoneMode = "manual";
     if (data.locale !== undefined) user.locale = data.locale;
     if (data.timeFormat !== undefined) user.timeFormat = data.timeFormat;
     if (data.preferences) mergePreferences(user, data.preferences);
@@ -58,6 +60,15 @@ export const userService = {
 
   async updatePreferences(userId, input) {
     const data = preferencesUpdateSchema.parse(input);
+    if (data.detectedTimeZone !== undefined) {
+      // A device can synchronize only while the account remains in automatic mode.
+      const updated = await User.findOneAndUpdate(
+        { _id: userId, timeZoneMode: "automatic" },
+        { $set: { timeZone: data.detectedTimeZone }, $unset: { timezone: "" } },
+        { new: true, runValidators: true }
+      );
+      return toPublicUser(updated || await User.findById(userId));
+    }
     const user = await User.findById(userId);
     if (!user) {
       const error = new Error("User not found");
@@ -67,8 +78,10 @@ export const userService = {
 
     if (data.timeZone !== undefined) {
       user.timeZone = data.timeZone;
-      user.timezone = data.timeZone;
+      user.timezone = undefined;
     }
+    if (data.timeZoneMode !== undefined) user.timeZoneMode = data.timeZoneMode;
+    else if (data.timeZone !== undefined) user.timeZoneMode = "manual";
     if (data.locale !== undefined) user.locale = data.locale;
     if (data.timeFormat !== undefined) user.timeFormat = data.timeFormat;
     if (data.preferences) mergePreferences(user, data.preferences);

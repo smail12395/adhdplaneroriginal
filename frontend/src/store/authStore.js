@@ -53,7 +53,6 @@ export const useAuthStore = create((set, get) => ({
       error: null
     });
     applyAppearance(user.preferences);
-    void get().syncTimezone();
   },
 
   setUser: (user) => {
@@ -132,7 +131,7 @@ export const useAuthStore = create((set, get) => ({
 
   syncTimezone: async () => {
     const user = get().user;
-    if (!user) return false;
+    if (!user || user.timeZoneMode !== "automatic") return false;
 
     let detected;
     try {
@@ -146,7 +145,7 @@ export const useAuthStore = create((set, get) => ({
     if (saved === detected) return true;
 
     try {
-      const data = await api.updatePreferences({ timeZone: detected });
+      const data = await api.updatePreferences({ detectedTimeZone: detected });
       get().setUser(data.data.user);
       return true;
     } catch (error) {

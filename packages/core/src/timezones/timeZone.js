@@ -1,4 +1,5 @@
 const DATE_FORMATTER_CACHE = new Map();
+const VALID_ZONE_CACHE = new Map();
 
 function getFormatter(timeZone) {
   if (!DATE_FORMATTER_CACHE.has(timeZone)) {
@@ -20,13 +21,18 @@ function getFormatter(timeZone) {
 }
 
 export function isValidTimeZone(timeZone) {
-  if (typeof timeZone !== "string" || !timeZone.trim()) return false;
+  if (typeof timeZone !== "string" || !timeZone.trim() || timeZone.length > 100) return false;
+  if (VALID_ZONE_CACHE.has(timeZone)) return VALID_ZONE_CACHE.get(timeZone);
+  let valid;
   try {
-    new Intl.DateTimeFormat("en-US", { timeZone }).format(new Date());
-    return true;
+    new Intl.DateTimeFormat("en-US", { timeZone });
+    valid = true;
   } catch {
-    return false;
+    valid = false;
   }
+  if (VALID_ZONE_CACHE.size >= 512) VALID_ZONE_CACHE.clear();
+  VALID_ZONE_CACHE.set(timeZone, valid);
+  return valid;
 }
 
 export function getTimeZoneParts(date, timeZone) {
@@ -70,67 +76,61 @@ export function zonedDateTimeToUtc(
   timeZone
 ) {
   const utcGuess = Date.UTC(year, month - 1, day, hour, minute, second);
-  let offset = getTimeZoneOffset(new Date(utcGuess), timeZone);
-  let utc = utcGuess - offset;
-  const adjustedOffset = getTimeZoneOffset(new Date(utc), timeZone);
-  if (adjustedOffset !== offset) {
-    offset = adjustedOffset;
-    utc = utcGuess - offset;
+  // Check offsets on both sides of a transition. For repeated wall times
+  // choose the earlier instant. For gaps, move forward by the gap.
+  const offsets = new Set([-36, 0, 36].map(hours =>
+    getTimeZoneOffset(new Date(utcGuess + hours * 3600000), timeZone)
+  ));
+  const candidates = [...offsets].map(offset => {
+    const instant = utcGuess - offset;
+    return { instant, wall: instant + getTimeZoneOffset(new Date(instant), timeZone) };
+  });
+  const exact = candidates.filter(candidate => candidate.wall === utcGuess);
+  if (exact.length) return new Date(Math.min(...exact.map(candidate => candidate.instant)));
+  const after = candidates.filter(candidate => candidate.wall > utcGuess)
+    .sort((a, b) => a.wall - b.wall || a.instant - b.instant);
+  if (after.length) return new Date(after[0].instant);
+  throw new RangeError("Unable to resolve local time");
+}
+
+export function dateKeyParts(key) {
+  if (typeof key !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(key)) throw new RangeError("Invalid date key");
+  const [year, month, day] = key.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() + 1 !== month || date.getUTCDate() !== day) {
+    throw new RangeError("Invalid date key");
   }
-  return new Date(utc);
+  return { year, month, day };
+}
+
+export function addLocalDays(key, days) {
+  const { year, month, day } = dateKeyParts(key);
+  const date = new Date(Date.UTC(year, month - 1, day + days));
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}-${String(date.getUTCDate()).padStart(2, "0")}`;
+}
+
+export function localDateRange(key, timeZone) {
+  const start = zonedDateTimeToUtc(dateKeyParts(key), timeZone);
+  const end = zonedDateTimeToUtc(dateKeyParts(addLocalDays(key, 1)), timeZone);
+  return { start, end };
+}
+
+export function localWeekStart(key, firstDayOfWeek = 1) {
+  const { year, month, day } = dateKeyParts(key);
+  const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
+  return addLocalDays(key, -((weekday - firstDayOfWeek + 7) % 7));
 }
 
 export function getLocalDayRange(date, timeZone) {
-  const local = getTimeZoneParts(date, timeZone);
-  const start = zonedDateTimeToUtc(
-    { year: local.year, month: local.month, day: local.day },
-    timeZone
-  );
-  const nextLocalDay = new Date(Date.UTC(local.year, local.month - 1, local.day + 1));
-  const end = zonedDateTimeToUtc(
-    {
-      year: nextLocalDay.getUTCFullYear(),
-      month: nextLocalDay.getUTCMonth() + 1,
-      day: nextLocalDay.getUTCDate()
-    },
-    timeZone
-  );
-  return { start, end };
+  return localDateRange(getLocalDateKey(date, timeZone), timeZone);
 }
 
 export function getLocalWeekRange(date, timeZone, firstDayOfWeek = 1) {
-  const local = getTimeZoneParts(date, timeZone);
-  const localWeekday = new Date(
-    Date.UTC(local.year, local.month - 1, local.day)
-  ).getUTCDay();
-  const daysFromStart = (localWeekday - firstDayOfWeek + 7) % 7;
-  const startLocalDate = new Date(
-    Date.UTC(local.year, local.month - 1, local.day - daysFromStart)
-  );
-  const endLocalDate = new Date(
-    Date.UTC(
-      startLocalDate.getUTCFullYear(),
-      startLocalDate.getUTCMonth(),
-      startLocalDate.getUTCDate() + 7
-    )
-  );
-  const start = zonedDateTimeToUtc(
-    {
-      year: startLocalDate.getUTCFullYear(),
-      month: startLocalDate.getUTCMonth() + 1,
-      day: startLocalDate.getUTCDate()
-    },
-    timeZone
-  );
-  const end = zonedDateTimeToUtc(
-    {
-      year: endLocalDate.getUTCFullYear(),
-      month: endLocalDate.getUTCMonth() + 1,
-      day: endLocalDate.getUTCDate()
-    },
-    timeZone
-  );
-  return { start, end };
+  const key = localWeekStart(getLocalDateKey(date, timeZone), firstDayOfWeek);
+  return {
+    start: zonedDateTimeToUtc(dateKeyParts(key), timeZone),
+    end: zonedDateTimeToUtc(dateKeyParts(addLocalDays(key, 7)), timeZone)
+  };
 }
 
 export function getLocalDateKey(date, timeZone) {

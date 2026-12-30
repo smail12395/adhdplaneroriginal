@@ -9,7 +9,7 @@ import { useCalendar } from "../../hooks/useCalendar.js";
 import { useTodayScroll } from "../../hooks/useTodayScroll.js";
 
 export function CalendarView({ user, view = "week", initialDate }) {
-  const timeZone = user?.timeZone || user?.timezone || "Africa/Casablanca";
+  const timeZone = user?.timeZone || user?.timezone || "UTC";
   const timeFormat = user?.timeFormat || "24h";
   const locale = user?.locale || "en-US";
 
@@ -75,6 +75,7 @@ export function CalendarView({ user, view = "week", initialDate }) {
   return (
     <div className="calendar-page">
       <CalendarHeader
+        firstDayOfWeek={calendar.firstDayOfWeek}
         view={calendarView}
         dateKey={selectedDate}
         timeZone={timeZone}
@@ -88,6 +89,7 @@ export function CalendarView({ user, view = "week", initialDate }) {
 
       {calendarView === "month" ? (
         <MonthView
+          firstDayOfWeek={calendar.firstDayOfWeek}
           dateKey={selectedDate}
           timeZone={timeZone}
           timeFormat={timeFormat}
@@ -133,6 +135,7 @@ export function CalendarView({ user, view = "week", initialDate }) {
         task={openEditor?.mode === "edit" ? openEditor.task : undefined}
         dateKey={openEditor?.dateKey}
         minutes={openEditor?.minutes}
+        startInstant={openEditor?.startInstant}
         timeZone={timeZone}
         onSave={async (payload) => {
           if (openEditor.mode === "edit") {

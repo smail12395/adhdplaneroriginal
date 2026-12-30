@@ -7,7 +7,8 @@ import {
   Sun,
   Monitor
 } from "lucide-react";
-import { formatMonthLabel, todayKey } from "../../lib/calendarUtils.js";
+import { formatMonthLabel, addDays, utcDateForKey } from "../../lib/calendarUtils.js";
+import { localWeekStart } from "@adhd-planner/core";
 
 const VIEWS = [
   { value: "month", label: "Month", Icon: CalendarDays },
@@ -19,6 +20,7 @@ export function CalendarHeader({
   view,
   dateKey,
   timeZone,
+  firstDayOfWeek = 1,
   onViewChange,
   onNavigate,
   onToday,
@@ -32,7 +34,7 @@ export function CalendarHeader({
     view === "month"
       ? formatMonthLabel(year, month, locale)
       : view === "week"
-      ? `${formatWeekLabel(dateKey, locale)}`
+      ? `${formatWeekLabel(dateKey, locale, firstDayOfWeek)}`
       : formatDayLabel(dateKey, locale);
 
   return (
@@ -116,17 +118,18 @@ export function CalendarHeader({
   );
 }
 
-function formatWeekLabel(dateKey, locale) {
-  const [year, month, day] = dateKey.split("-").map(Number);
-  const start = new Date(Date.UTC(year, month - 1, day));
-  const end = new Date(start.getTime() + 6 * 86_400_000);
-  const fmt = (d) => new Intl.DateTimeFormat(locale || undefined, { month: "short", day: "numeric" }).format(d);
+function formatWeekLabel(dateKey, locale, firstDayOfWeek) {
+  const first = localWeekStart(dateKey, firstDayOfWeek);
+  const start = utcDateForKey(first);
+  const end = utcDateForKey(addDays(first, 6));
+  const fmt = (d) => new Intl.DateTimeFormat(locale || undefined, { timeZone: "UTC", month: "short", day: "numeric" }).format(d);
   return `${fmt(start)} - ${fmt(end)}`;
 }
 
 function formatDayLabel(dateKey, locale) {
   const date = new Date(`${dateKey}T12:00:00Z`);
   return new Intl.DateTimeFormat(locale || undefined, {
+    timeZone: "UTC",
     weekday: "long",
     month: "long",
     day: "numeric"
