@@ -429,7 +429,12 @@ Pages:
   the task modal.
 - Recurring series occurrences are displayed but not re-generated on drag.
 
-## Files changed (this phase)
+## Timezone handling update
+
+- Removed hardcoded `Africa/Casablanca` default; fallback is now `UTC`.
+- Backend (`userService`, `plannerService`, `User` model) uses UTC when no tz stored.
+- Frontend detects via `Intl.DateTimeFormat` and persists to DB on change.
+- No external timezone API; DB is authoritative after first detection.
 
 ### Frontend
 

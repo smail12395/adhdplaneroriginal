@@ -11,7 +11,7 @@ import {
 function toPublicUser(user) {
   const data = user.toJSON();
   data.hasPassword = Boolean(user.passwordHash);
-  data.timeZone = data.timeZone || data.timezone || "Africa/Casablanca";
+    data.timeZone = data.timeZone || data.timezone || "UTC";
   data.preferences = data.preferences || {};
   return data;
 }

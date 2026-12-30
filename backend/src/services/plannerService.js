@@ -5,7 +5,7 @@ import {
 import { taskRepository } from "../repositories/taskRepository.js";
 
 function getUserTimeZone(user) {
-  return user.timeZone || user.timezone || "Africa/Casablanca";
+    return user.timeZone || user.timezone || "UTC";
 }
 
 export const plannerService = {

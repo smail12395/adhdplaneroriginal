@@ -19,7 +19,7 @@ const userSchema = new mongoose.Schema(
     authProviders: [{ type: String, enum: ["local", "google"], default: ["local"] }],
     timezone: {
       type: String,
-      default: "Africa/Casablanca",
+      default: "UTC",
       validate: {
         validator: isValidTimeZone,
         message: "Invalid IANA timezone"
@@ -27,7 +27,7 @@ const userSchema = new mongoose.Schema(
     },
     timeZone: {
       type: String,
-      default: "Africa/Casablanca",
+      default: "UTC",
       validate: {
         validator: isValidTimeZone,
         message: "Invalid IANA timezone"
