@@ -16,6 +16,7 @@ export function CalendarView({ user, view = "week", initialDate }) {
 
   const {
     tasks,
+    tasksForDate,
     selectedDate,
     calendarView,
     dragging,
@@ -74,7 +75,7 @@ export function CalendarView({ user, view = "week", initialDate }) {
           dateKey={selectedDate}
           timeZone={timeZone}
           timeFormat={timeFormat}
-          tasksByDate={monthTasksByDate}
+          tasksByDate={tasksForDate}
           onDateSelect={(key) => {
             setSelectedDate(key);
             setView("day");
@@ -92,6 +93,7 @@ export function CalendarView({ user, view = "week", initialDate }) {
           tasks={tasks}
           timeZone={timeZone}
           timeFormat={timeFormat}
+          locale={locale}
           onSlotClick={openCreateEditor}
           onDragStart={onDragStart}
           onDragMove={onDragMove}

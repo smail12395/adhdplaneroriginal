@@ -93,6 +93,7 @@ export default function WeeklyPlanner() {
               tasks={tasks}
               timeZone={timeZone}
               timeFormat={calendar.timeFormat}
+              locale={user?.locale || "en-US"}
               onSlotClick={openCreateEditor}
               onDragStart={calendar.onDragStart}
               onDragMove={calendar.onDragMove}

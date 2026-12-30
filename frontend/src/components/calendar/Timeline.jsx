@@ -6,7 +6,8 @@ import {
   taskDurationMinutes,
   minutesOfDay,
   todayKey,
-  DEFAULT_START_HOUR
+  DEFAULT_START_HOUR,
+  formatDayHeader
 } from "../../lib/calendarUtils.js";
 import { CalendarTaskCard } from "./CalendarTaskCard.jsx";
 
@@ -18,6 +19,7 @@ export function Timeline({
   tasks,
   timeZone,
   timeFormat,
+  locale,
   onSlotClick,
   onDragStart,
   onDragMove,
@@ -96,7 +98,9 @@ export function Timeline({
               height: dayHeight,
               borderRight: "1px solid #f0f0eb",
               background: isToday ? "rgba(var(--accent-rgb), 0.03)" : "#fff",
-              borderLeft: "1px solid #f0f0eb"
+              borderLeft: "1px solid #f0f0eb",
+              display: "flex",
+              flexDirection: "column"
             }}
             onPointerOver={onPointerOver}
             onPointerMove={onPointerMove}
@@ -104,84 +108,98 @@ export function Timeline({
             onClick={handleColumnClick}
             data-key={dateKey}
           >
-            <div className="hour-grid" style={{ position: "absolute", inset: 0, pointerEvents: "none" }}>
-              {Array.from({ length: 24 }, (_, hour) => (
-                <div
-                  key={hour}
-                  style={{
-                    position: "absolute",
-                    top: hour * hourHeight,
-                    left: 0,
-                    right: 0,
-                    height: 1,
-                    borderBottom: "1px solid #f0f0eb"
-                  }}
-                />
-              ))}
-              {isToday && nowMinutes != null && (
-                <>
+            <div className="day-header" style={{
+              padding: "6px 4px",
+              fontSize: 9,
+              fontWeight: 700,
+              color: isToday ? "var(--accent)" : "#92958a",
+              textAlign: "center",
+              borderBottom: "1px solid #f0f0eb",
+              background: isToday ? "rgba(var(--accent-rgb), 0.08)" : "#f7f7f4",
+              flexShrink: 0
+            }}>
+              {formatDayHeader(dateKey, locale, timeZone)}
+            </div>
+            <div className="day-body" style={{ flex: 1, position: "relative", minHeight: 0 }}>
+              <div className="hour-grid" style={{ position: "absolute", inset: 0, pointerEvents: "none" }}>
+                {Array.from({ length: 24 }, (_, hour) => (
                   <div
-                    className="now-line"
+                    key={hour}
                     style={{
                       position: "absolute",
+                      top: hour * hourHeight,
                       left: 0,
                       right: 0,
-                      top: nowMinutes * scale,
-                      height: 2,
-                      background: accent,
-                      zIndex: 5,
-                      boxShadow: `0 0 8px ${accent}`
+                      height: 1,
+                      borderBottom: "1px solid #f0f0eb"
                     }}
                   />
-                  <div
-                    className="now-label"
-                    style={{
-                      position: "absolute",
-                      left: 6,
-                      top: nowMinutes * scale - 16,
-                      fontSize: 9,
-                      color: accent,
-                      fontWeight: 700,
-                      background: "#fff",
-                      padding: "1px 6px",
-                      borderRadius: 8,
-                      border: `1px solid ${accent}`,
-                      zIndex: 6,
-                      whiteSpace: "nowrap",
-                      boxShadow: "0 2px 6px rgba(31,35,29,0.1)"
-                    }}
-                  >
-                    Now
-                  </div>
-                </>
-              )}
+                ))}
+                {isToday && nowMinutes != null && (
+                  <>
+                    <div
+                      className="now-line"
+                      style={{
+                        position: "absolute",
+                        left: 0,
+                        right: 0,
+                        top: nowMinutes * scale,
+                        height: 2,
+                        background: accent,
+                        zIndex: 5,
+                        boxShadow: `0 0 8px ${accent}`
+                      }}
+                    />
+                    <div
+                      className="now-label"
+                      style={{
+                        position: "absolute",
+                        left: 6,
+                        top: nowMinutes * scale - 16,
+                        fontSize: 9,
+                        color: accent,
+                        fontWeight: 700,
+                        background: "#fff",
+                        padding: "1px 6px",
+                        borderRadius: 8,
+                        border: `1px solid ${accent}`,
+                        zIndex: 6,
+                        whiteSpace: "nowrap",
+                        boxShadow: "0 2px 6px rgba(31,35,29,0.1)"
+                      }}
+                    >
+                      Now
+                    </div>
+                  </>
+                )}
+              </div>
+
+              {dayTasks.map((task) => {
+                const pos = taskPosition(task, timeZone);
+                if (!pos || pos.dateKey !== dateKey) return null;
+                const top = pos.minutes * scale;
+                const height = taskDurationMinutes(task) * scale;
+                return (
+                  <CalendarTaskCard
+                    key={task._id}
+                    task={task}
+                    top={top}
+                    height={height}
+                    dateKey={dateKey}
+                    onDragStart={onDragStart}
+                    onEdit={onEdit}
+                    onToggle={onToggle}
+                    onDelete={onDelete}
+                    onResizeEnd={onResizeEnd}
+                    timeZone={timeZone}
+                    timeFormat={timeFormat}
+                    selected={dateKey === selectedDate}
+                  />
+                );
+              })}
+
+              <div className="drop-zone" style={{ position: "absolute", inset: 0, pointerEvents: "none" }} />
             </div>
-
-            {dayTasks.map((task) => {
-              const pos = taskPosition(task, timeZone);
-              if (!pos || pos.dateKey !== dateKey) return null;
-              const top = pos.minutes * scale;
-              const height = taskDurationMinutes(task) * scale;
-              return (
-                <CalendarTaskCard
-                  key={task._id}
-                  task={task}
-                  top={top}
-                  height={height}
-                  dateKey={dateKey}
-                  onDragStart={onDragStart}
-                  onEdit={onEdit}
-                  onToggle={onToggle}
-                  onDelete={onDelete}
-                  onResizeEnd={onResizeEnd}
-                  timeZone={timeZone}
-                  timeFormat={timeFormat}
-                  selected={dateKey === selectedDate}
-                />
-              );
-            })}
-
-            <div className="drop-zone" style={{ position: "absolute", inset: 0, pointerEvents: "none" }} />
           </div>
         );
       })}

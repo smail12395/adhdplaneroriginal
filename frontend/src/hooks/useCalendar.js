@@ -267,18 +267,18 @@ export function useCalendar({ user, view = DEFAULT_VIEW, initialDate }) {
     }
   }
 
-  async function resizeTask(taskId, endIso) {
+  async function resizeTask(taskId, updates) {
     const task = tasks.find((t) => t._id === taskId);
     const previous = task ? { ...task } : null;
     if (!task) return;
     setTasks((current) =>
-      current.map((t) => (t._id === taskId ? { ...t, scheduledEnd: endIso } : t))
+      current.map((t) => (t._id === taskId ? { ...t, ...updates } : t))
     );
     try {
       await api.rescheduleTask(taskId, {
         dueDate: task.dueDate,
-        scheduledStart: task.scheduledStart,
-        scheduledEnd: endIso
+        scheduledStart: updates.scheduledStart ?? task.scheduledStart,
+        scheduledEnd: updates.scheduledEnd ?? task.scheduledEnd
       });
       notify("Duration updated.");
       await load();
@@ -335,14 +335,9 @@ export function useCalendar({ user, view = DEFAULT_VIEW, initialDate }) {
       );
       setDragging(null);
       setDragTarget(null);
-      api.rescheduleTask(task._id, {
-        dueDate: task.dueDate,
-        scheduledStart: task.scheduledStart,
-        scheduledEnd: end.toISOString()
-      })
+      resizeTask(task._id, { scheduledEnd: end.toISOString() })
         .then(() => {
           notify("Duration updated.");
-          return load();
         })
         .catch((err) => {
           setTasks((current) => current.map((t) => (t._id === task._id ? previous : t)));
@@ -475,6 +470,7 @@ export function useCalendar({ user, view = DEFAULT_VIEW, initialDate }) {
 
   return {
     tasks,
+    tasksForDate,
     categories,
     selectedDate,
     calendarView,
