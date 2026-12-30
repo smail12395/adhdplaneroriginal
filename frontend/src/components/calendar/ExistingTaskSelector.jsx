@@ -58,9 +58,7 @@ export function ExistingTaskSelector({
 
   if (!open) return null;
 
-  const unscheduledCount = selected.filter(
-    (id) => !tasks.find((t) => t._id === id)?.scheduledStart
-  ).length;
+  const selectedCount = selected.length;
 
   return (
     <div className="confirm-backdrop" role="presentation" onClick={onClose}>
@@ -185,10 +183,10 @@ export function ExistingTaskSelector({
           <button
             type="button"
             className="primary-button"
-            disabled={unscheduledCount === 0}
+            disabled={selectedCount === 0}
             onClick={() => onAdd(selected)}
           >
-            Add {unscheduledCount} task{unscheduledCount > 1 ? "s" : ""}
+            Add {selectedCount} task{selectedCount > 1 ? "s" : ""}
           </button>
         </div>
       </div>

@@ -431,8 +431,8 @@ export function useCalendar({ user, view = DEFAULT_VIEW, initialDate }) {
     if (!selectorTarget || !taskIds.length) return;
     const start = utcForLocal(
       selectorTarget.dateKey,
-      Math.floor(selectorTarget.minutes / 60),
-      selectorTarget.minutes % 60,
+      0,
+      0,
       timeZone
     );
     const dueStart = startOfDayUtc(selectorTarget.dateKey, timeZone);

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, useEffect } from "react";
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { getLocalDateKey } from "@adhd-planner/core";
 import { PageShell } from "../components/PageShell.jsx";
@@ -9,6 +9,7 @@ import { ExistingTaskSelector } from "../components/calendar/ExistingTaskSelecto
 import { useCalendar } from "../hooks/useCalendar.js";
 import { useAuthStore } from "../store/authStore.js";
 import { weekDays } from "../lib/calendarUtils.js";
+import { todayKey } from "../lib/calendarUtils.js";
 
 export default function WeeklyPlanner() {
   const user = useAuthStore((state) => state.user);
@@ -37,6 +38,12 @@ export default function WeeklyPlanner() {
     calendar.firstDayOfWeek
   ]);
   const dateKeys = week.days.map((d) => d.key);
+
+  useEffect(() => {
+    const t = todayKey(timeZone);
+    const el = document.querySelector(`[data-day="${t}"]`);
+    if (el) el.scrollIntoView({ block: "start", behavior: "smooth" });
+  }, [selectedDate, timeZone]);
 
   function prevWeek() {
     navigate(-1, "week");
