@@ -9,7 +9,8 @@ process.env.GOOGLE_CLIENT_ID = "test-client-id";
 process.env.GOOGLE_CLIENT_SECRET = "test-client-secret";
 process.env.GOOGLE_REDIRECT_URI = "http://localhost:4000/api/v1/auth/google/callback";
 
-const { authService } = await import("./authService.js");
+const { authService, getGoogleOAuthClient } = await import("./authService.js");
+const { env } = await import("../config/env.js");
 const { User } = await import("../models/User.js");
 const { RefreshToken } = await import("../models/RefreshToken.js");
 
@@ -28,6 +29,17 @@ function fakeUser(data) {
   };
   return doc;
 }
+
+test("Google token client uses the desktop redirect URI when supplied", () => {
+  const desktopUri = "https://adhdplaneroriginal-h9b2.vercel.app/api/v1/auth/google/desktop-callback";
+  const client = getGoogleOAuthClient(desktopUri);
+  assert.equal(client.redirectUri, desktopUri);
+});
+
+test("Google token client defaults to the web redirect URI", () => {
+  const client = getGoogleOAuthClient();
+  assert.equal(client.redirectUri, env.googleRedirectUri);
+});
 
 test("web Google login creates a new user and issues tokens", async (t) => {
   const created = [];

@@ -271,7 +271,10 @@ test("sync enforces ownership and bootstrap includes focus sessions", async () =
 test("desktop OAuth uses Mongo-backed flow/handoff, PKCE and one-time consumption", async () => {
   const originalExchange = authService.exchangeGoogleCode;
   const email = uniqueEmail("desktop");
-  authService.exchangeGoogleCode = async () => ({
+  let exchangeOptions;
+  authService.exchangeGoogleCode = async (code, verifier, options) => {
+    exchangeOptions = options;
+    return {
     sub: "google-desktop-test",
     email,
     name: "Desktop Test",
@@ -327,6 +330,8 @@ test("desktop OAuth uses Mongo-backed flow/handoff, PKCE and one-time consumptio
     assert.equal(tokens.body.data.user.email, email);
     assert.ok(tokens.body.data.accessToken);
     assert.ok(tokens.body.data.refreshToken);
+    assert.equal(exchangeOptions.redirectUri, `${baseUrl}/api/v1/auth/google/desktop-callback`);
+    assert.equal(exchangeOptions.createSession, false);
 
     const reuse = await api("/api/v1/auth/google/desktop-token", {
       method: "POST",

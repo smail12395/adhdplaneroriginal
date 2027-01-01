@@ -115,6 +115,7 @@ export async function startDesktopFlow({ state, codeVerifier, desktopCallback, r
     stateHash: sha256Base64Url(state),
     codeVerifier,
     desktopCallback: callback,
+    redirectUri,
     expiresAt: new Date(Date.now() + FLOW_TTL_MS)
   });
 
@@ -136,7 +137,7 @@ export async function startDesktopFlow({ state, codeVerifier, desktopCallback, r
  * exchange, find/create the existing or new user, and mint a single-use
  * handoff for the desktop loopback. No tokens are placed in the handoff.
  */
-export async function completeDesktopFlow({ code, state }) {
+export async function completeDesktopFlow({ code, state, requestHost }) {
   assertState(state);
   if (typeof code !== "string" || !code) throw badRequest("Missing authorization code");
 
@@ -153,7 +154,8 @@ export async function completeDesktopFlow({ code, state }) {
   if (!flow) throw badRequest("Invalid or expired OAuth state");
 
   const profile = await authService.exchangeGoogleCode(code, flow.codeVerifier, {
-    createSession: false
+    createSession: false,
+    redirectUri: flow.redirectUri || resolveGoogleDesktopRedirectUri({ requestHost })
   });
   const user = await authService.findOrCreateGoogleUser(profile, { issueSession: false });
 

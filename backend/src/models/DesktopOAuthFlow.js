@@ -13,6 +13,7 @@ const desktopOAuthFlowSchema = new mongoose.Schema(
     stateHash: { type: String, required: true, unique: true },
     codeVerifier: { type: String, required: true },
     desktopCallback: { type: String, required: true },
+    redirectUri: { type: String, required: false },
     expiresAt: { type: Date, required: true },
     usedAt: { type: Date, default: null }
   },

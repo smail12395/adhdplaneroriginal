@@ -15,7 +15,8 @@ The desktop flow must not use the web callback: the web callback has no PKCE
 verifier and cannot complete the desktop authorization code. The desktop
 callback is resolved from the API host that receives `/desktop-start` (for
 example h9b2 or gfiz), or from `GOOGLE_DESKTOP_REDIRECT_URI` when a custom
-domain is used.
+domain is used. That URI is stored with the flow and used for the token
+exchange; do not substitute the web callback there.
 
 1. Create or select a Google Cloud project.
 2. Configure the OAuth consent screen.

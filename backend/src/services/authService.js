@@ -24,8 +24,7 @@ function getGoogleRedirectUri() {
     : "http://localhost:4000/api/v1/auth/google/callback";
 }
 
-function getGoogleOAuthClient() {
-  const redirectUri = getGoogleRedirectUri();
+function getGoogleOAuthClient(redirectUri = getGoogleRedirectUri()) {
   if (!env.googleClientId || !env.googleClientSecret || !redirectUri) {
     const error = new Error("Google OAuth configuration is incomplete");
     error.statusCode = 503;
@@ -50,7 +49,7 @@ function parseMs(value) {
   return n * (multipliers[unit] ?? 0);
 }
 
-export { parseMs };
+export { parseMs, getGoogleOAuthClient };
 
 function signAccessToken(user) {
   return jwt.sign(
@@ -108,8 +107,8 @@ export const authService = {
     });
   },
 
-  async exchangeGoogleCode(code, codeVerifier, { createSession = true } = {}) {
-    const client = getGoogleOAuthClient();
+  async exchangeGoogleCode(code, codeVerifier, { createSession = true, redirectUri = null } = {}) {
+    const client = getGoogleOAuthClient(redirectUri || undefined);
     const { tokens } = codeVerifier
       ? await client.getToken({ code, code_verifier: codeVerifier })
       : await client.getToken(code);
