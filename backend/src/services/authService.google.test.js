@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import mongoose from "mongoose";
+import { OAuth2Client } from "google-auth-library";
 
 process.env.NODE_ENV = "test";
 process.env.JWT_ACCESS_SECRET = "test-access-secret";
@@ -39,6 +40,35 @@ test("Google token client uses the desktop redirect URI when supplied", () => {
 test("Google token client defaults to the web redirect URI", () => {
   const client = getGoogleOAuthClient();
   assert.equal(client.redirectUri, env.googleRedirectUri);
+});
+
+test("exchangeGoogleCode sends the PKCE verifier to Google", async (t) => {
+  const desktopUri = "https://adhdplaneroriginal-h9b2.vercel.app/api/v1/auth/google/desktop-callback";
+  const client = new OAuth2Client("test-client-id", "test-client-secret", desktopUri);
+  const requests = [];
+  t.mock.method(client.transporter, "request", async (options) => {
+    requests.push(options);
+    return { data: { id_token: "fake-id-token" } };
+  });
+  t.mock.method(authService, "verifyGoogleIdToken", async () => ({
+    sub: "google-verifier-test",
+    email: "verifier-test@example.com",
+    email_verified: true
+  }));
+
+  const profile = await authService.exchangeGoogleCode("auth-code", "verifier-value", {
+    createSession: false,
+    redirectUri: desktopUri,
+    client
+  });
+
+  assert.equal(profile.email, "verifier-test@example.com");
+  assert.equal(requests.length, 1);
+  const body = new URLSearchParams(requests[0].data);
+  assert.equal(body.get("code"), "auth-code");
+  assert.equal(body.get("code_verifier"), "verifier-value");
+  assert.equal(body.get("grant_type"), "authorization_code");
+  assert.equal(body.get("redirect_uri"), desktopUri);
 });
 
 test("web Google login creates a new user and issues tokens", async (t) => {

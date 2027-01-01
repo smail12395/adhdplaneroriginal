@@ -107,11 +107,24 @@ export const authService = {
     });
   },
 
-  async exchangeGoogleCode(code, codeVerifier, { createSession = true, redirectUri = null } = {}) {
-    const client = getGoogleOAuthClient(redirectUri || undefined);
+  async exchangeGoogleCode(code, codeVerifier, {
+      createSession = true,
+      redirectUri = null,
+      client = null
+    } = {}) {
+    const oauthClient = client || getGoogleOAuthClient(redirectUri || undefined);
+    const tokenRequest = { code };
+    if (codeVerifier) {
+      // google-auth-library reads the camelCase `codeVerifier` option and maps
+      // it to the `code_verifier` form parameter. Passing only the snake_case
+      // key was silently ignored, so Google saw a PKCE challenge without a
+      // verifier and rejected the exchange with "Missing code verifier."
+      tokenRequest.codeVerifier = codeVerifier;
+      tokenRequest.code_verifier = codeVerifier;
+    }
     const { tokens } = codeVerifier
-      ? await client.getToken({ code, code_verifier: codeVerifier })
-      : await client.getToken(code);
+      ? await oauthClient.getToken(tokenRequest)
+      : await oauthClient.getToken(code);
     if (!tokens.id_token) {
       const error = new Error("Google did not return an ID token");
       error.statusCode = 401;
