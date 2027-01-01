@@ -122,7 +122,7 @@ export function Profile({profile,save,logout}) {
       <label className="toggle"><input type="checkbox" checked={form.preferences.notifications} onChange={e=>pref('notifications',e.target.checked)}/> Notifications preference</label>
       <label>Preferred energy<select value={form.preferences.suggestionPreferences.energyLevel} onChange={e=>pref('suggestionPreferences',{...form.preferences.suggestionPreferences,energyLevel:e.target.value})}>{levels.map(v=><option key={v}>{v}</option>)}</select></label>
       <small>Used by Overview to suggest tasks that fit your energy and time.</small>
-      <label>Available time (minutes)<input type="number" min="5" max="1440" value={form.preferences.suggestionPreferences.availableTime} onChange={e=>pref('suggestionPreferences',{...form.preferences.suggestionPreferences,availableTime:Number(e.target.value)})}/></label>
+      <label>Available time (minutes)<input type="number" min="5" max="120" value={form.preferences.suggestionPreferences.availableTime} onChange={e=>pref('suggestionPreferences',{...form.preferences.suggestionPreferences,availableTime:Number(e.target.value)})}/></label>
       <label>First day of week<select value={form.preferences.firstDayOfWeek} onChange={e=>pref('firstDayOfWeek',+e.target.value)}>{['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'].map((d,i)=><option key={d} value={i}>{d}</option>)}</select></label>
       <button className="primary" disabled={busy}>{busy?'Saving…':'Save profile'}</button>{message && <p role="status">{message}</p>}
     </section></form><button className="secondary logout" onClick={logout}><Icon name="logout" size={17}/> Sign out</button></>;

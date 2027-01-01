@@ -348,7 +348,7 @@ export default function Profile() {
                 />
               </label>
               <label className="field-label">DEFAULT AVAILABLE TIME (MINUTES)</label>
-              <input className="input" type="number" min="5" max="1440" value={form.preferences.suggestionPreferences.availableTime} onChange={(e) => updatePreference("suggestionPreferences", { ...form.preferences.suggestionPreferences, availableTime: Number(e.target.value) })} />
+              <input className="input" type="number" min="5" max="120" value={form.preferences.suggestionPreferences.availableTime} onChange={(e) => updatePreference("suggestionPreferences", { ...form.preferences.suggestionPreferences, availableTime: Number(e.target.value) })} />
               <small>The time your Overview suggestions should fit.</small>
               <label className="field-label">DEFAULT DAILY ENERGY</label>
               <select className="input" value={form.preferences.defaultPlanningPreferences.defaultEnergy} onChange={(e) => updatePreference("defaultPlanningPreferences", { ...form.preferences.defaultPlanningPreferences, defaultEnergy: e.target.value })}>
