@@ -226,7 +226,8 @@ export const authController = {
           requestId: req.requestId,
           details: {
             redirectUri: error.redirectUri || null,
-            googleError: error.googleError || null
+            googleError: error.googleError || null,
+            hasVerifier: error.flowHasVerifier === true ? true : error.flowHasVerifier === false ? false : null
           }
         });
       }

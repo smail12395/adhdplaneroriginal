@@ -180,8 +180,11 @@ export async function completeDesktopFlow({ code, state, requestHost }) {
   ).lean();
 
   if (!flow) throw badRequest("Invalid or expired OAuth state");
-  if (typeof flow.codeVerifier !== "string" || !flow.codeVerifier) {
-    throw badRequest("Invalid or expired OAuth state");
+  const hasVerifier = typeof flow.codeVerifier === "string" && flow.codeVerifier.length > 0;
+  if (!hasVerifier) {
+    const error = badRequest("Invalid or expired OAuth state");
+    error.flowHasVerifier = false;
+    throw error;
   }
 
   const redirectUri = flow.redirectUri || resolveGoogleDesktopRedirectUri({ requestHost });
@@ -197,6 +200,7 @@ export async function completeDesktopFlow({ code, state, requestHost }) {
     // tell a stale deployment, a URI mismatch, or a verifier problem apart.
     error.redirectUri = redirectUri;
     error.googleError = describeGoogleError(error);
+    error.flowHasVerifier = hasVerifier;
     throw error;
   }
   const user = await authService.findOrCreateGoogleUser(profile, { issueSession: false });

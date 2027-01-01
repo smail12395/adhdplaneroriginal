@@ -32,7 +32,11 @@ test("desktop callback rejects flows without a stored verifier", async (t) => {
 
   await assert.rejects(
     () => completeDesktopFlow({ code: "google-code", state, requestHost: "adhdplaneroriginal-h9b2.vercel.app" }),
-    /Invalid or expired OAuth state/
+    (error) => {
+      assert.equal(error.message, "Invalid or expired OAuth state");
+      assert.equal(error.flowHasVerifier, false);
+      return true;
+    }
   );
 });
 
@@ -125,6 +129,7 @@ test("desktop exchange failure carries the redirect URI and Google error", async
     () => completeDesktopFlow({ code: "google-code", state, requestHost: "ignored.example.com" }),
     (error) => {
       assert.equal(error.redirectUri, desktopRedirectUri);
+      assert.equal(error.flowHasVerifier, true);
       assert.deepEqual(error.googleError, {
         error: "invalid_grant",
         error_description: "Bad Request",
