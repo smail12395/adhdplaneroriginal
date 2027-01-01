@@ -1,4 +1,6 @@
+import * as desktopOAuth from "../services/desktopOAuth.js";
 import { authService, parseMs } from "../services/authService.js";
+import { User } from "../models/User.js";
 import { setCsrfCookie } from "../middleware/csrfMiddleware.js";
 import { env } from "../config/env.js";
 import {
@@ -179,6 +181,52 @@ export const authController = {
       const profile = await authService.verifyGoogleIdToken(idToken);
       const result = await authService.findOrCreateGoogleUser(profile);
       sendTokenResponse(res, 200, result, req);
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  async googleDesktopStart(req, res, next) {
+    try {
+      const { state, codeVerifier, desktopCallback } = req.body || {};
+      const authorizationUrl = await desktopOAuth.startDesktopFlow({
+        state,
+        codeVerifier,
+        desktopCallback
+      });
+      res.json({ data: { authorizationUrl } });
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  async googleDesktopCallback(req, res, next) {
+    try {
+      const { code, state } = req.query;
+      const { callback, handoff } = await desktopOAuth.completeDesktopFlow({ code, state });
+      res.redirect(`${callback}?handoff=${encodeURIComponent(handoff)}`);
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  async googleDesktopToken(req, res, next) {
+    try {
+      const { handoff } = req.body || {};
+      const userId = await desktopOAuth.consumeDesktopHandoff(handoff);
+      if (!userId) {
+        const error = new Error("Invalid or expired handoff");
+        error.statusCode = 400;
+        throw error;
+      }
+      const user = await User.findById(userId);
+      if (!user || !user.isActive) {
+        const error = new Error("Invalid handoff user");
+        error.statusCode = 401;
+        throw error;
+      }
+      const tokens = await authService.startSession(user);
+      res.json({ data: { user: user.toJSON(), ...tokens } });
     } catch (error) {
       next(error);
     }

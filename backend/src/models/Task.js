@@ -42,7 +42,11 @@ const taskSchema = new mongoose.Schema({
   seriesId: { type: mongoose.Schema.Types.ObjectId, ref: "Task", default: null },
   occurrenceDate: { type: Date, default: null },
   skippedAt: { type: Date, default: null },
-  completedAt: { type: Date, default: null }
+  completedAt: { type: Date, default: null },
+  // Stable client-side identifier for offline sync. Existing documents keep
+  // null and continue to be addressed by their Mongo _id.
+  clientId: { type: String, default: null, maxlength: 128 },
+  deletedAt: { type: Date, default: null }
 }, { timestamps: true });
 
 // Indexes for common queries: user-scoped listing, status filtering, due-date lookups.
@@ -50,6 +54,14 @@ taskSchema.index({ userId: 1, status: 1, dueDate: 1, updatedAt: -1 });
 taskSchema.index({ userId: 1, updatedAt: -1 });
 taskSchema.index({ userId: 1, parentTaskId: 1, status: 1 });
 taskSchema.index({ userId: 1, scheduledStart: 1 });
+taskSchema.index(
+  { userId: 1, clientId: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { clientId: { $type: "string" } }
+  }
+);
+taskSchema.index({ userId: 1, deletedAt: 1 });
 taskSchema.index(
   { userId: 1, seriesId: 1, occurrenceDate: 1 },
   {

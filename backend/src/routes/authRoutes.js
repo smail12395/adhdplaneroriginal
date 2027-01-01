@@ -16,6 +16,9 @@ router.get("/me", authMiddleware.authenticate, asyncHandler(authController.me));
 router.get("/google/config", asyncHandler(authController.googleConfig));
 router.get("/google/start", asyncHandler(authController.googleStart));
 router.get("/google/callback", asyncHandler(authController.googleCallback));
+router.post("/google/desktop-start", asyncHandler(authController.googleDesktopStart));
+router.get("/google/desktop-callback", asyncHandler(authController.googleDesktopCallback));
+router.post("/google/desktop-token", asyncHandler(authController.googleDesktopToken));
 router.post("/google", asyncHandler(authController.google));
 
 export default router;

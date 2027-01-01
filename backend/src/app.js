@@ -12,8 +12,9 @@ import userRoutes from "./routes/userRoutes.js";
 import plannerRoutes from "./routes/plannerRoutes.js";
 import inboxRoutes from "./routes/inboxRoutes.js";
 import timeBlockRoutes from "./routes/timeBlockRoutes.js";
-import focusRoutes from "./routes/focusRoutes.js";
 import notificationRoutes from "./routes/notificationRoutes.js";
+import focusRoutes from "./routes/focusRoutes.js";
+import syncRoutes from "./routes/syncRoutes.js";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler.js";
 import { requestContext } from "./middleware/requestContextMiddleware.js";
 
@@ -47,6 +48,7 @@ app.use("/api/v1/inbox", inboxRoutes);
 app.use("/api/v1/focus-sessions", focusRoutes);
 app.use("/api/v1/time-blocks", timeBlockRoutes);
 app.use("/api/v1/tasks", taskRoutes);
+app.use("/api/v1/sync", syncRoutes);
 app.use("/api/v1/dashboard", dashboardRoutes);
 
 app.use(notFoundHandler);

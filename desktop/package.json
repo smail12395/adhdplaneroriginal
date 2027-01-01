@@ -1,0 +1,63 @@
+{
+  "name": "adhd-planner-desktop",
+  "version": "0.1.0",
+  "description": "ADHD Planner Windows desktop (offline-first)",
+  "main": "electron/main/index.js",
+  "author": "ADHD Planner",
+  "scripts": {
+    "dev": "concurrently \"npm run dev:renderer\" \"npm run dev:electron\"",
+    "dev:renderer": "vite",
+    "dev:electron": "wait-on http://localhost:5173 && electron .",
+    "clean": "node -e \"const fs=require('fs');fs.readdirSync('.').filter(d=>d.startsWith('release')).forEach(d=>{try{fs.rmSync(d,{recursive:true,force:true})}catch(e){}})\"",
+    "prebuild": "npm run clean",
+    "build:renderer": "vite build",
+    "build": "npm run build:renderer && electron-builder",
+    "test": "node --test",
+    "pack": "npm run build:renderer && electron-builder --dir"
+  },
+  "build": {
+    "appId": "com.adhdplanner.desktop",
+    "productName": "ADHD Planner",
+    "directories": {
+      "output": "release7"
+    },
+    "files": [
+      "electron/**/*",
+      "renderer/dist/**/*",
+      "shared/**/*",
+      "config.json",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "**/better-sqlite3-multiple-ciphers/**",
+      "**/node-addon-api/**"
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    }
+  },
+  "dependencies": {
+    "better-sqlite3-multiple-ciphers": "^11.10.0",
+    "electron-store": "^8.2.0",
+    "keytar": "^7.9.0",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.3.4",
+    "concurrently": "^9.1.2",
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-router-dom": "^6.26.2",
+    "vite": "^6.0.0",
+    "wait-on": "^8.0.1"
+  }
+}

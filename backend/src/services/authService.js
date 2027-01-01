@@ -87,6 +87,12 @@ async function createSession(user, sessionOriginAt = new Date()) {
   return { accessToken, refreshToken };
 }
 
+async function issueGoogleResult(user, createSession) {
+  if (!createSession) return user.toJSON();
+  const tokens = await createSession(user);
+  return { user: user.toJSON(), ...tokens };
+}
+
 export const authService = {
   getGoogleClientId() {
     return env.googleClientId || null;
@@ -102,15 +108,18 @@ export const authService = {
     });
   },
 
-  async exchangeGoogleCode(code) {
+  async exchangeGoogleCode(code, codeVerifier, { createSession = true } = {}) {
     const client = getGoogleOAuthClient();
-    const { tokens } = await client.getToken(code);
+    const { tokens } = codeVerifier
+      ? await client.getToken({ code, code_verifier: codeVerifier })
+      : await client.getToken(code);
     if (!tokens.id_token) {
       const error = new Error("Google did not return an ID token");
       error.statusCode = 401;
       throw error;
     }
     const profile = await authService.verifyGoogleIdToken(tokens.id_token);
+    if (!createSession) return profile;
     return authService.findOrCreateGoogleUser(profile);
   },
 
@@ -234,6 +243,10 @@ export const authService = {
     await RefreshToken.updateMany({ userId, revokedAt: null }, { revokedAt: new Date() });
   },
 
+  async startSession(user) {
+    return createSession(user);
+  },
+
   async verifyGoogleIdToken(idToken) {
     const ticket = await oauth2Client.verifyIdToken({
       idToken,
@@ -248,7 +261,7 @@ export const authService = {
     return payload;
   },
 
-  async findOrCreateGoogleUser(googleProfile) {
+  async findOrCreateGoogleUser(googleProfile, { createSession = true } = {}) {
     const { sub: googleId, email, name, picture } = googleProfile;
     const normalizedEmail = String(email).trim().toLowerCase();
 
@@ -259,8 +272,7 @@ export const authService = {
         error.statusCode = 403;
         throw error;
       }
-      const tokens = await createSession(user);
-      return { user: user.toJSON(), ...tokens };
+      return issueGoogleResult(user, createSession);
     }
 
     user = await User.findOne({ email: normalizedEmail });
@@ -281,8 +293,7 @@ export const authService = {
       if (picture && !user.avatar) user.avatar = picture;
       user.emailVerified = user.emailVerified || googleProfile.email_verified;
       await user.save();
-      const tokens = await createSession(user);
-      return { user: user.toJSON(), ...tokens };
+      return issueGoogleResult(user, createSession);
     }
 
     user = await User.create({
