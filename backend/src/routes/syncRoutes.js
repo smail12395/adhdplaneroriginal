@@ -151,7 +151,7 @@ async function applyOperation(userId, operation) {
     };
   }
 
-  const created = await Task.create(data).lean();
+  const created = await Task.create(data);
   return {
     id,
     status: "synced",
