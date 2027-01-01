@@ -15,7 +15,11 @@ export const preferencesSchema = z.object({
   energyPreferences: z.record(z.any()).optional(),
   preferredEnergy: z.enum(["low", "medium", "high"]).optional(),
   firstDayOfWeek: z.number().int().min(0).max(6).optional(),
-  defaultPlanningPreferences: z.record(z.any()).optional()
+  defaultPlanningPreferences: z.record(z.any()).optional(),
+  suggestionPreferences: z.object({
+    energyLevel: z.enum(["low", "medium", "high"]).optional(),
+    availableTime: z.number().int().min(5).max(1440).optional()
+  }).optional()
 });
 
 export const profileUpdateSchema = z.object({

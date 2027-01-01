@@ -73,6 +73,10 @@ export default function Profile() {
       defaultPlanningPreferences: {
         defaultMinutes: 25,
         defaultEnergy: "medium"
+      },
+      suggestionPreferences: {
+        energyLevel: "medium",
+        availableTime: 30
       }
     }
   });
@@ -109,6 +113,16 @@ export default function Profile() {
                 profile.preferences?.defaultPlanningPreferences?.defaultMinutes ?? 25,
               defaultEnergy:
                 profile.preferences?.defaultPlanningPreferences?.defaultEnergy || "medium"
+            },
+            suggestionPreferences: {
+              energyLevel:
+                profile.preferences?.suggestionPreferences?.energyLevel
+                || profile.preferences?.preferredEnergy
+                || "medium",
+              availableTime:
+                profile.preferences?.suggestionPreferences?.availableTime
+                || profile.preferences?.defaultPlanningPreferences?.defaultMinutes
+                || 30
             }
           }
         });
@@ -311,11 +325,12 @@ export default function Profile() {
               <input className="input color-input" type="color" value={form.preferences.accentColor} onChange={(e) => updatePreference("accentColor", e.target.value)} />
               <small>Choose the color used for buttons, selections, and highlights.</small>
               <label className="field-label">PREFERRED ENERGY</label>
-              <select className="input" value={form.preferences.preferredEnergy} onChange={(e) => updatePreference("preferredEnergy", e.target.value)}>
+              <select className="input" value={form.preferences.suggestionPreferences.energyLevel} onChange={(e) => updatePreference("suggestionPreferences", { ...form.preferences.suggestionPreferences, energyLevel: e.target.value })}>
                 <option value="low">Low</option>
                 <option value="medium">Medium</option>
                 <option value="high">High</option>
               </select>
+              <small>Used by your Overview suggestions when you open it.</small>
               <label className="toggle-row">
                 <span>Notifications</span>
                 <input
@@ -332,8 +347,9 @@ export default function Profile() {
                   onChange={(e) => updatePreference("calmMode", e.target.checked)}
                 />
               </label>
-              <label className="field-label">DEFAULT DAILY FOCUS (MINUTES)</label>
-              <input className="input" type="number" min="5" max="120" value={form.preferences.defaultPlanningPreferences.defaultMinutes} onChange={(e) => updatePreference("defaultPlanningPreferences", { ...form.preferences.defaultPlanningPreferences, defaultMinutes: Number(e.target.value) })} />
+              <label className="field-label">DEFAULT AVAILABLE TIME (MINUTES)</label>
+              <input className="input" type="number" min="5" max="1440" value={form.preferences.suggestionPreferences.availableTime} onChange={(e) => updatePreference("suggestionPreferences", { ...form.preferences.suggestionPreferences, availableTime: Number(e.target.value) })} />
+              <small>The time your Overview suggestions should fit.</small>
               <label className="field-label">DEFAULT DAILY ENERGY</label>
               <select className="input" value={form.preferences.defaultPlanningPreferences.defaultEnergy} onChange={(e) => updatePreference("defaultPlanningPreferences", { ...form.preferences.defaultPlanningPreferences, defaultEnergy: e.target.value })}>
                 <option value="low">Low</option>

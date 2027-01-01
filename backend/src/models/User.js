@@ -50,6 +50,19 @@ const userSchema = new mongoose.Schema(
       defaultPlanningPreferences: {
         type: mongoose.Schema.Types.Mixed,
         default: {}
+      },
+      suggestionPreferences: {
+        energyLevel: {
+          type: String,
+          enum: ["low", "medium", "high"],
+          default: "medium"
+        },
+        availableTime: {
+          type: Number,
+          min: 5,
+          max: 1440,
+          default: 30
+        }
       }
     },
     isActive: { type: Boolean, default: true },

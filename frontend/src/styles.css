@@ -102,6 +102,9 @@ button{cursor:pointer}
 .notice{display:flex;justify-content:space-between;align-items:center;background:#fbf2e9;color:#947455;border-radius:8px;padding:9px 12px;font-size:10px;margin-bottom:14px}
 .notice button{border:0;background:transparent;color:inherit}
 .empty-state{padding:22px 8px;color:#9b9e93;font-size:10px;text-align:center}
+.empty-state strong{display:block;font-size:11px;font-weight:600;color:#7b8074}
+.empty-state span{display:block;margin-top:5px}
+.nudge-error button{border:0;background:transparent;color:var(--accent);font:inherit;font-weight:700;text-decoration:underline;padding:0 2px}
 @media(max-width:900px){.app-shell{grid-template-columns:205px 1fr}.content-grid{grid-template-columns:1fr}.page-wrap{padding-left:4%;padding-right:4%}.welcome-row h1{font-size:36px}}
 @media(max-width:650px){.app-shell{display:block}.sidebar{position:static;height:auto;min-height:0;padding:15px}.brand{padding:0 5px 13px}.workspace-label,.sidebar-bottom{display:none}.nav-list{display:flex;overflow-x:auto}.nav-item{white-space:nowrap;padding:9px}.nav-item small{display:none}.topbar{height:54px;padding:0 16px}.page-wrap{padding:28px 16px}.welcome-row{align-items:flex-start;gap:12px}.welcome-row h1{font-size:34px}.welcome-sub{max-width:230px;line-height:1.5}.date-card{min-width:112px;padding-left:11px}.date-card strong{font-size:14px}.stat-grid{grid-template-columns:1fr 1fr}.stat-card:first-child{grid-column:span 2}.panel{padding:17px}.bottom-note>span{display:none}}
 

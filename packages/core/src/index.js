@@ -3,6 +3,7 @@ export * from "./schemas/authSchema.js";
 export * from "./schemas/userSchema.js";
 export * from "./schemas/planningSchema.js";
 export * from "./tasks/taskLogic.js";
+export * from "./tasks/suggestionPreferences.js";
 export * from "./tasks/taskColor.js";
 export * from "./timezones/timeZone.js";
 export * from "./planning/recurrence.js";

@@ -1,14 +1,15 @@
 import { PageShell } from "../components/PageShell.jsx";
 import { taskPaintStyle } from "../lib/taskPaint.js";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   CalendarDays, Check, CheckCircle2, Circle, Clock3,
   Inbox, LayoutDashboard, ListTodo, Plus, Sparkles, Timer,
   UserRound, Wind, X
 } from "lucide-react";
-import { rankTasks } from "@adhd-planner/core";
+import { rankTasks, buildSuggestionPreferencesPatch } from "@adhd-planner/core";
 import { api } from "../lib/api.js";
+import { useSuggestionPreferences } from "../hooks/useSuggestionPreferences.js";
 import { GettingStarted } from "../components/GettingStarted.jsx";
 import { DeleteAllTasks } from "../components/DeleteAllTasks.jsx";
 import { useAuthStore } from "../store/authStore.js";
@@ -22,11 +23,29 @@ export default function Dashboard() {
   const navigate = useNavigate();
   const [tasks, setTasks] = useState([]);
   const [connected, setConnected] = useState(false);
-  const [energy, setEnergy] = useState("medium");
-  const [minutes, setMinutes] = useState(30);
   const [newTask, setNewTask] = useState("");
   const [showComposer, setShowComposer] = useState(false);
   const [notice, setNotice] = useState("");
+  const setUser = useAuthStore(state => state.setUser);
+
+  const savePreferences = useCallback(async (desired) => {
+    const result = await api.updatePreferences({
+      preferences: buildSuggestionPreferencesPatch(desired.energyLevel, desired.availableTime)
+    });
+    const updated = result.data.user;
+    setUser(updated);
+    return updated;
+  }, [setUser]);
+
+  const {
+    energy,
+    minutes,
+    setEnergy,
+    setMinutes,
+    saving,
+    error: saveError,
+    retry
+  } = useSuggestionPreferences(user, savePreferences);
 
   useEffect(() => {
     let alive = true;
@@ -193,9 +212,14 @@ export default function Dashboard() {
                     <div><strong>{task.title}</strong><small>{task.estimatedMinutes ?? "Flexible"} min Â· {task.energyRequired ?? "medium"} energy</small></div>
                     <button className="text-button" onClick={() => navigate(`/focus?task=${task._id}`)}>Focus</button>
                   </div>
-                )) : <div className="empty-state">No open tasks. Enjoy the breathing room.</div>}
+                )) : <div className="empty-state"><strong>No tasks fit your current energy and time.</strong><span>Try changing your energy level or available time.</span></div>}
               </div>
-              <div className="rescue-foot"><Wind size={15}/> You can change your plan at any time.</div>
+              <div className="rescue-foot">
+                <Wind size={15}/>
+                {saveError ? (
+                  <span className="nudge-error">Couldn't save your preferences. <button type="button" onClick={retry}>Retry</button></span>
+                ) : saving ? "Saving your plan…" : "You can change your plan at any time."}
+              </div>
             </div>
           </section>
 
