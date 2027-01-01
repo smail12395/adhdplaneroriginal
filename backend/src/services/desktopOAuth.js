@@ -180,6 +180,9 @@ export async function completeDesktopFlow({ code, state, requestHost }) {
   ).lean();
 
   if (!flow) throw badRequest("Invalid or expired OAuth state");
+  if (typeof flow.codeVerifier !== "string" || !flow.codeVerifier) {
+    throw badRequest("Invalid or expired OAuth state");
+  }
 
   const redirectUri = flow.redirectUri || resolveGoogleDesktopRedirectUri({ requestHost });
   let profile;

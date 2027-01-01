@@ -20,6 +20,22 @@ const codeVerifier = "v".repeat(43);
 const desktopRedirectUri = "https://adhdplaneroriginal-h9b2.vercel.app/api/v1/auth/google/desktop-callback";
 const loopbackCallback = "http://127.0.0.1:43117/callback";
 
+test("desktop callback rejects flows without a stored verifier", async (t) => {
+  t.mock.method(DesktopOAuthFlow, "create", async (flow) => flow);
+  const flow = {
+    _id: "flow4",
+    desktopCallback: loopbackCallback
+  };
+  t.mock.method(DesktopOAuthFlow, "findOneAndUpdate", () => ({
+    lean: async () => flow
+  }));
+
+  await assert.rejects(
+    () => completeDesktopFlow({ code: "google-code", state, requestHost: "adhdplaneroriginal-h9b2.vercel.app" }),
+    /Invalid or expired OAuth state/
+  );
+});
+
 test("desktop flow stores its redirect URI and exchanges the code with it", async (t) => {
   let createdFlow;
   t.mock.method(DesktopOAuthFlow, "create", async (flow) => {
