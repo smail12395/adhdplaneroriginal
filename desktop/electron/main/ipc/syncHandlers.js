@@ -11,7 +11,7 @@ function registerSyncHandlers() {
 
     const pending = getDb().prepare(`SELECT COUNT(*) AS c FROM sync_outbox
         WHERE user_id=? AND status IN ('pending','in_progress','failed')`).get(userId).c;
-    const last = getDb().prepare("SELECT value FROM sync_state WHERE key='lastSync'").get();
+    const last = getDb().prepare("SELECT value FROM sync_state WHERE key=?").get(`lastSync:${userId}`);
 
     return {
       pending,

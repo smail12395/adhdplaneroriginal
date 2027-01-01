@@ -1,22 +1,39 @@
 const { getAccessToken } = require('./tokenStore');
+const { refreshSession } = require('./sessionManager');
 const { getApiBaseUrl } = require('../config');
 const { getActiveUserId } = require('../security/credentialStore');
 const { accountRepository } = require('../database/repositories/accountRepository');
 
 async function fetchCloudBootstrap() {
-  const token = getAccessToken();
+  let token = getAccessToken();
   if (!token) {
     const error = new Error('No access token available');
     error.statusCode = 401;
     throw error;
   }
 
-  const response = await fetch(`${getApiBaseUrl()}/api/v1/sync/bootstrap`, {
+  let response = await fetch(`${getApiBaseUrl()}/api/v1/sync/bootstrap`, {
     headers: {
       Authorization: `Bearer ${token}`,
       'X-Client-Type': 'native'
     }
   });
+
+  if (response.status === 401) {
+    const refreshed = await refreshSession();
+    if (!refreshed.ok) {
+      const error = new Error('Cloud bootstrap failed (session refresh required)');
+      error.statusCode = 401;
+      throw error;
+    }
+    token = getAccessToken();
+    response = await fetch(`${getApiBaseUrl()}/api/v1/sync/bootstrap`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'X-Client-Type': 'native'
+      }
+    });
+  }
 
   if (!response.ok) {
     const error = new Error(`Cloud bootstrap failed (${response.status})`);

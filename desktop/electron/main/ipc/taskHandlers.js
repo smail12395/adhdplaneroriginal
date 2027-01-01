@@ -69,4 +69,4 @@ function registerTaskHandlers() {
     taskRepository.search(resolveUserId({ userId }), query));
 }
 
-module.exports = { registerTaskHandlers };
+module.exports = { registerTaskHandlers, enqueue };

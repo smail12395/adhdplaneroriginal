@@ -101,7 +101,7 @@ const accountRepository = {
         .run('categories', JSON.stringify(categories));
       db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value')
         .run('preferences', JSON.stringify(profile.preferences || {}));
-      if (cursor) taskRepository.setCursor(cursor);
+      if (cursor) taskRepository.setCursor(userId, cursor);
 
       const taskCount = taskRepository.getAll(userId).length;
       const focusCount = getDb().prepare('SELECT COUNT(*) AS c FROM focus_sessions WHERE user_id=?').get(userId).c;

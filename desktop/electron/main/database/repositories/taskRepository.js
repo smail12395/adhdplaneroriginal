@@ -150,12 +150,12 @@ const taskRepository = {
     getDb().prepare('DELETE FROM tasks WHERE id=? AND user_id=?').run(id, userId);
     return true;
   },
-  getCursor() {
-    return getDb().prepare("SELECT value FROM sync_state WHERE key='cursor'").get()?.value || null;
+getCursor(userId) {
+    return getDb().prepare("SELECT value FROM sync_state WHERE key=?").get(`cursor:${userId}`)?.value || null;
   },
-  setCursor(cursor) {
-    getDb().prepare("INSERT INTO sync_state (key,value) VALUES ('cursor',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value")
-      .run(cursor);
+  setCursor(userId, cursor) {
+    getDb().prepare("INSERT INTO sync_state (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value")
+      .run(`cursor:${userId}`, cursor);
     return true;
   }
 };

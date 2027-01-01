@@ -68,6 +68,9 @@ async function openDatabase() {
   if (!outboxColumns.includes('user_id')) {
     db.exec('ALTER TABLE sync_outbox ADD COLUMN user_id TEXT');
   }
+  if (!outboxColumns.includes('server_version')) {
+    db.exec('ALTER TABLE sync_outbox ADD COLUMN server_version INTEGER');
+  }
   db.exec('CREATE INDEX IF NOT EXISTS idx_outbox_user_status ON sync_outbox(user_id, status);');
   return db;
 }

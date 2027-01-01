@@ -4,6 +4,8 @@ contextBridge.exposeInMainWorld('adhd', {
   diag: { log: (level, message, data) => ipcRenderer.send('diag:log', { level, message: String(message), data: data ?? '' }) },
   auth: {
     googleLogin: () => ipcRenderer.invoke('auth:google-login'),
+    login: (credentials) => ipcRenderer.invoke('auth:login', credentials),
+    register: (credentials) => ipcRenderer.invoke('auth:register', credentials),
     restore: () => ipcRenderer.invoke('auth:restore'),
     logout: () => ipcRenderer.invoke('auth:logout'),
     current: () => ipcRenderer.invoke('auth:current'),

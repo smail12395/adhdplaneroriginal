@@ -1,11 +1,8 @@
 const http = require('http');
 const crypto = require('crypto');
 const { shell } = require('electron');
-const { saveRefreshToken, saveActiveUserId } = require('../security/credentialStore');
-const { setAccessToken } = require('./tokenStore');
-const { setCurrentUser } = require('./sessionManager');
+const { persistSession } = require('./credentialsAuth');
 const { getApiBaseUrl } = require('../config');
-const { initializeFromCloud } = require('./bootstrap');
 
 const OAUTH_TIMEOUT_MS = 5 * 60 * 1000;
 
@@ -41,18 +38,12 @@ function startGoogleOAuth() {
         return;
       }
 
-      await saveRefreshToken(data.refreshToken);
-      await saveActiveUserId(data.user._id || data.user.id);
-      setAccessToken(data.accessToken);
-      setCurrentUser(data.user);
-
-      let bootstrap;
-      try {
-        bootstrap = await initializeFromCloud();
-      } catch (error) {
-        bootstrap = { status: 'failed', error: error.message };
+      const session = await persistSession(data);
+      if (!session.ok) {
+        finish({ ok: false, error: 'Could not save the Google sign-in session' });
+        return;
       }
-      finish({ ok: true, user: data.user, bootstrap });
+      finish({ ok: true, user: session.user, bootstrap: session.bootstrap });
     }
 
     server = http.createServer((req, res) => {
@@ -92,7 +83,7 @@ function startGoogleOAuth() {
       );
 
       try {
-        const response = await fetch(`${getApiBaseUrl()}/api/v1/auth/google/desktop/start`, {
+        const response = await fetch(`${getApiBaseUrl()}/api/v1/auth/google/desktop-start`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -102,7 +93,10 @@ function startGoogleOAuth() {
         });
         const payload = await response.json().catch(() => ({}));
         if (!response.ok || !payload.data?.authorizationUrl) {
-          finish({ ok: false, error: `Could not start Google sign-in (${response.status})` });
+          finish({
+            ok: false,
+            error: `Could not start Google sign-in (${response.status}). The backend desktop sign-in endpoint is unavailable.`
+          });
           return;
         }
 

@@ -26,13 +26,26 @@ async function send(path, options, token) {
 
 async function apiRequest(path, options = {}) {
   let token = getAccessToken();
+  if (!token) {
+    const refreshed = await refreshSession();
+    if (!refreshed.ok) {
+      const error = new Error(refreshed.revoked ? 'Session revoked' : (refreshed.offline ? 'Offline' : 'Unauthorized'));
+      error.status = refreshed.revoked ? 401 : 0;
+      error.revoked = Boolean(refreshed.revoked);
+      error.offline = Boolean(refreshed.offline);
+      throw error;
+    }
+    token = getAccessToken();
+  }
+
   let response = await send(path, options, token);
 
   if (response.status === 401) {
     const refreshed = await refreshSession();
     if (!refreshed.ok) {
-      const error = new Error('Unauthorized');
+      const error = new Error(refreshed.revoked ? 'Session revoked' : 'Unauthorized');
       error.status = 401;
+      error.revoked = Boolean(refreshed.revoked);
       error.offline = Boolean(refreshed.offline);
       throw error;
     }
@@ -51,26 +64,33 @@ function applyRemoteTask(task, userId) {
   });
 }
 
-function markOutboxResults(results, userId) {
+function markOutboxResults(results, userId, operations) {
   const update = getDb().prepare(`UPDATE sync_outbox
       SET status=?, server_version=COALESCE(?, server_version), last_error=?, updated_at=?
       WHERE id=?`);
-  for (const result of results) {
+  for (let index = 0; index < results.length; index += 1) {
+    const result = results[index];
+    const operation = operations[index];
+    // Servers return one result per operation, in request order, keyed by the
+    // entity id rather than the outbox row id. Align by index so the correct
+    // row is finalized; fall back to the row id when present.
+    const outboxId = operation?.id || result?.id;
+    if (!outboxId) continue;
     if (result.status === 'synced') {
       // Server accepted the operation (last-write-wins, server authoritative).
       // Converge the local copy with the authoritative task now; a confirmed
       // delete is left for the pull to hard-remove locally so a soft-deleted
       // row is not resurrected by an upsert. The pull remains the safety net.
       if (result.task && !result.deleted) applyRemoteTask(result.task, userId);
-      update.run('synced', result.serverVersion ?? null, null, new Date().toISOString(), result.id);
+      update.run('synced', result.serverVersion ?? null, null, new Date().toISOString(), outboxId);
     } else if (result.status === 'conflict' && result.task) {
       if (!result.deleted) applyRemoteTask(result.task, userId);
-      update.run('synced', result.serverVersion ?? null, null, new Date().toISOString(), result.id);
+      update.run('synced', result.serverVersion ?? null, null, new Date().toISOString(), outboxId);
     } else {
       getDb().prepare(`UPDATE sync_outbox
           SET status='failed', retry_count=retry_count+1, last_error=?, updated_at=?
           WHERE id=?`)
-        .run(result.error || 'Sync failed', new Date().toISOString(), result.id);
+        .run(result.error || 'Sync failed', new Date().toISOString(), outboxId);
     }
   }
 }
@@ -107,7 +127,7 @@ async function push(userId) {
 
   const payload = await response.json();
   const results = payload.data?.results || payload.results || [];
-  markOutboxResults(results, userId);
+  markOutboxResults(results, userId, operations);
   return {
     pushed: results.filter((result) => result.status === 'synced').length,
     failed: results.filter((result) => result.status !== 'synced').length
@@ -115,28 +135,37 @@ async function push(userId) {
 }
 
 async function pull(userId) {
-  const cursor = taskRepository.getCursor() || '';
-  const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : '';
-  const response = await apiRequest(`/sync/pull${query}`);
+  let cursor = taskRepository.getCursor(userId) || '';
+  let pulled = 0;
+  let deleted = 0;
 
-  if (!response.ok) {
-    return { pulled: 0, deleted: 0, error: `HTTP ${response.status}` };
+  for (let page = 0; page < 20; page += 1) {
+    const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : '';
+    const response = await apiRequest(`/sync/pull${query}`);
+
+    if (!response.ok) {
+      return { pulled, deleted, error: `HTTP ${response.status}` };
+    }
+
+    const payload = await response.json();
+    const data = payload.data || payload;
+
+    for (const task of data.tasks || []) {
+      applyRemoteTask(task, userId);
+      pulled += 1;
+    }
+    for (const item of data.deleted || []) {
+      taskRepository.deleteTask(item.id, userId);
+    }
+    deleted += (data.deleted || []).length;
+
+    if (!data.cursor) break;
+    cursor = data.cursor;
+    taskRepository.setCursor(userId, cursor);
+    if (!data.hasMore) break;
   }
 
-  const payload = await response.json();
-  const data = payload.data || payload;
-  let applied = 0;
-
-  for (const task of data.tasks || []) {
-    applyRemoteTask(task, userId);
-    applied += 1;
-  }
-  for (const item of data.deleted || []) {
-    taskRepository.deleteTask(item.id, userId);
-  }
-
-  if (data.cursor) taskRepository.setCursor(data.cursor);
-  return { pulled: applied, deleted: (data.deleted || []).length, cursor: data.cursor };
+  return { pulled, deleted, cursor };
 }
 
 async function runSync() {
@@ -154,8 +183,8 @@ async function runSync() {
     const pending = getDb().prepare(`SELECT COUNT(*) AS c FROM sync_outbox
         WHERE user_id=? AND status IN ('pending','in_progress','failed')`).get(userId).c;
 
-    getDb().prepare(`INSERT INTO sync_state (key,value) VALUES ('lastSync',?)
-        ON CONFLICT(key) DO UPDATE SET value=excluded.value`).run(new Date().toISOString());
+    getDb().prepare(`INSERT INTO sync_state (key,value) VALUES (?,?)
+        ON CONFLICT(key) DO UPDATE SET value=excluded.value`).run(`lastSync:${userId}`, new Date().toISOString());
 
     return {
       userId,
@@ -171,9 +200,10 @@ async function runSync() {
     return {
       userId,
       pending,
-      state: error.status === 401 ? 'offline' : 'error',
+      state: error.revoked ? 'revoked' : (error.offline ? 'offline' : 'error'),
       error: error.message,
-      offline: Boolean(error.offline)
+      offline: Boolean(error.offline),
+      revoked: Boolean(error.revoked)
     };
   }
 }
