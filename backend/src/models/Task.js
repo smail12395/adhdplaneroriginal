@@ -84,4 +84,16 @@ taskSchema.pre("validate", function (next) {
   next();
 });
 
+// Strip internal sync-only fields from default document serialization so the
+// public /api/v1/tasks contract is unchanged. syncRoutes uses .lean() (which
+// bypasses this transform) and builds its own DTOs, so it still receives
+// clientId/deletedAt.
+taskSchema.set("toJSON", {
+  transform: (doc, ret) => {
+    delete ret.clientId;
+    delete ret.deletedAt;
+    return ret;
+  }
+});
+
 export const Task = mongoose.model("Task", taskSchema);

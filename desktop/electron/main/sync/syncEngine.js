@@ -57,9 +57,14 @@ function markOutboxResults(results, userId) {
       WHERE id=?`);
   for (const result of results) {
     if (result.status === 'synced') {
+      // Server accepted the operation (last-write-wins, server authoritative).
+      // Converge the local copy with the authoritative task now; a confirmed
+      // delete is left for the pull to hard-remove locally so a soft-deleted
+      // row is not resurrected by an upsert. The pull remains the safety net.
+      if (result.task && !result.deleted) applyRemoteTask(result.task, userId);
       update.run('synced', result.serverVersion ?? null, null, new Date().toISOString(), result.id);
-    } else if (result.status === 'conflict' && result.serverTask) {
-      applyRemoteTask(result.serverTask, userId);
+    } else if (result.status === 'conflict' && result.task) {
+      if (!result.deleted) applyRemoteTask(result.task, userId);
       update.run('synced', result.serverVersion ?? null, null, new Date().toISOString(), result.id);
     } else {
       getDb().prepare(`UPDATE sync_outbox
