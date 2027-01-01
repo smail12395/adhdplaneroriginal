@@ -211,6 +211,25 @@ export const authController = {
       });
       res.redirect(`${callback}?handoff=${encodeURIComponent(handoff)}`);
     } catch (error) {
+      if (error.googleError || error.redirectUri) {
+        console.error(JSON.stringify({
+          timestamp: new Date().toISOString(),
+          requestId: req.requestId,
+          event: "desktop-oauth-callback-failed",
+          route: "/api/v1/auth/google/desktop-callback",
+          redirectUri: error.redirectUri || null,
+          googleError: error.googleError || null
+        }));
+        return res.status(500).json({
+          error: "Internal server error",
+          code: "INTERNAL_ERROR",
+          requestId: req.requestId,
+          details: {
+            redirectUri: error.redirectUri || null,
+            googleError: error.googleError || null
+          }
+        });
+      }
       next(error);
     }
   },

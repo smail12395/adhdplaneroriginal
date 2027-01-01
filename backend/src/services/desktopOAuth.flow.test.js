@@ -82,6 +82,43 @@ test("desktop flow stores its redirect URI and exchanges the code with it", asyn
   assert.ok(completed.handoff);
 });
 
+test("desktop exchange failure carries the redirect URI and Google error", async (t) => {
+  t.mock.method(DesktopOAuthFlow, "create", async (flow) => flow);
+  const flow = {
+    _id: "flow3",
+    codeVerifier,
+    desktopCallback: loopbackCallback,
+    redirectUri: desktopRedirectUri
+  };
+  t.mock.method(DesktopOAuthFlow, "findOneAndUpdate", () => ({
+    lean: async () => flow
+  }));
+
+  const googleError = Object.assign(new Error("invalid_grant"), {
+    errors: [{
+      error: "invalid_grant",
+      error_description: "Bad Request",
+      error_uri: "https://developers.google.com/identity/protocols/oauth2/errorCodes#invalid_grant"
+    }]
+  });
+  t.mock.method(authService, "exchangeGoogleCode", async () => {
+    throw googleError;
+  });
+
+  await assert.rejects(
+    () => completeDesktopFlow({ code: "google-code", state, requestHost: "ignored.example.com" }),
+    (error) => {
+      assert.equal(error.redirectUri, desktopRedirectUri);
+      assert.deepEqual(error.googleError, {
+        error: "invalid_grant",
+        error_description: "Bad Request",
+        error_uri: "https://developers.google.com/identity/protocols/oauth2/errorCodes#invalid_grant"
+      });
+      return true;
+    }
+  );
+});
+
 test("desktop callback falls back to the request host for flows without a stored URI", async (t) => {
   t.mock.method(DesktopOAuthFlow, "create", async (flow) => flow);
   const flow = {

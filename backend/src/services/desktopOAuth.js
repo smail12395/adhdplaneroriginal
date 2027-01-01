@@ -19,6 +19,34 @@ function challenge(verifier) {
   return sha256Base64Url(verifier);
 }
 
+function pickGoogleError(value) {
+  const pick = (item) => ({
+    error: typeof item.error === "string" ? item.error : undefined,
+    error_description: typeof item.error_description === "string" ? item.error_description : undefined,
+    error_uri: typeof item.error_uri === "string" ? item.error_uri : undefined
+  });
+
+  if (Array.isArray(value)) {
+    const first = value.find((item) => item && typeof item === "object");
+    return first ? pick(first) : null;
+  }
+
+  if (value && typeof value === "object" && ("error" in value || "error_description" in value)) {
+    return pick(value);
+  }
+
+  return null;
+}
+
+function describeGoogleError(error) {
+  const candidates = [error?.errors, error?.data, error?.response?.data, error?.error];
+  for (const candidate of candidates) {
+    const described = pickGoogleError(candidate);
+    if (described) return described;
+  }
+  return null;
+}
+
 function badRequest(message) {
   const error = new Error(message);
   error.statusCode = 400;
@@ -153,10 +181,21 @@ export async function completeDesktopFlow({ code, state, requestHost }) {
 
   if (!flow) throw badRequest("Invalid or expired OAuth state");
 
-  const profile = await authService.exchangeGoogleCode(code, flow.codeVerifier, {
-    createSession: false,
-    redirectUri: flow.redirectUri || resolveGoogleDesktopRedirectUri({ requestHost })
-  });
+  const redirectUri = flow.redirectUri || resolveGoogleDesktopRedirectUri({ requestHost });
+  let profile;
+  try {
+    profile = await authService.exchangeGoogleCode(code, flow.codeVerifier, {
+      createSession: false,
+      redirectUri
+    });
+  } catch (error) {
+    // Keep the exchange diagnostics free of the authorization code, PKCE
+    // verifier, and tokens; the redirect URI and Google error are enough to
+    // tell a stale deployment, a URI mismatch, or a verifier problem apart.
+    error.redirectUri = redirectUri;
+    error.googleError = describeGoogleError(error);
+    throw error;
+  }
   const user = await authService.findOrCreateGoogleUser(profile, { issueSession: false });
 
   const handoff = base64url(crypto.randomBytes(32));
