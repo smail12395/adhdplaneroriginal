@@ -180,7 +180,7 @@ export async function completeDesktopFlow({ code, state, requestHost }) {
   ).lean();
 
   if (!flow) throw badRequest("Invalid or expired OAuth state");
-  const hasVerifier = typeof flow.codeVerifier === "string" && flow.codeVerifier.length > 0;
+  const hasVerifier = typeof flow.codeVerifier === "string" && /^[A-Za-z0-9_-]{43,128}$/.test(flow.codeVerifier);
   if (!hasVerifier) {
     const error = badRequest("Invalid or expired OAuth state");
     error.flowHasVerifier = false;
