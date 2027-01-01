@@ -204,7 +204,11 @@ export const authController = {
   async googleDesktopCallback(req, res, next) {
     try {
       const { code, state } = req.query;
-      const { callback, handoff } = await desktopOAuth.completeDesktopFlow({ code, state });
+      const { callback, handoff } = await desktopOAuth.completeDesktopFlow({
+        code,
+        state,
+        requestHost: req.headers["x-forwarded-host"] || req.headers.host
+      });
       res.redirect(`${callback}?handoff=${encodeURIComponent(handoff)}`);
     } catch (error) {
       next(error);
