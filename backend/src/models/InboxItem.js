@@ -8,6 +8,7 @@ const inboxItemSchema = new mongoose.Schema(
       required: true,
       index: true
     },
+    clientId: { type: String, default: null },
     title: { type: String, required: true, trim: true, maxlength: 160 },
     notes: { type: String, default: "", maxlength: 2000 },
     status: {
@@ -34,5 +35,7 @@ const inboxItemSchema = new mongoose.Schema(
 );
 
 inboxItemSchema.index({ userId: 1, status: 1, updatedAt: -1 });
+
+inboxItemSchema.index({ userId: 1, clientId: 1 }, { unique: true, partialFilterExpression: { clientId: { $type: "string" } } });
 
 export const InboxItem = mongoose.model("InboxItem", inboxItemSchema);

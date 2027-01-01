@@ -1,4 +1,5 @@
 import { Task } from "../models/Task.js";
+import { TaskDeletion } from "../models/TaskDeletion.js";
 import { taskColor } from "@adhd-planner/core";
 
 // Lean queries bypass model defaults for documents created before colors existed.
@@ -166,12 +167,17 @@ export const taskRepository = {
     );
   },
 
-  remove(id, userId) {
-    return Task.findOneAndDelete({ _id: id, userId }).lean();
+  async remove(id, userId) {
+    const task = await Task.findOneAndDelete({ _id: id, userId }).lean();
+    if (task) await TaskDeletion.create({ userId, taskId: task.clientId || String(task._id) });
+    return task;
   },
 
-  removeAll(userId) {
-    return Task.deleteMany({ userId });
+  async removeAll(userId) {
+    const tasks = await Task.find({ userId }).select("_id clientId").lean();
+    const result = await Task.deleteMany({ userId });
+    if (tasks.length) await TaskDeletion.insertMany(tasks.map(t => ({ userId, taskId: t.clientId || String(t._id) })));
+    return result;
   },
 
   countByStatus(userId) {

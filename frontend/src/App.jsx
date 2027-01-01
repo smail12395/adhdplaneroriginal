@@ -103,6 +103,7 @@ function PrivateRoute({ children }) {
 export default function App() {
   const init = useAuthStore((state) => state.init);
   const syncTimezone = useAuthStore((state) => state.syncTimezone);
+  const userId = useAuthStore((state) => state.user?._id);
   const clearSession = useAuthStore((state) => state.clearSession);
 
   // Restore any existing session (e.g. HttpOnly refresh cookie) on load.
@@ -128,13 +129,17 @@ export default function App() {
     const sync = () => {
       if (document.visibilityState === "visible") void syncTimezone();
     };
+    if (!userId) return;
+    sync();
+    const timer = window.setInterval(sync, 60000);
     window.addEventListener("focus", sync);
     document.addEventListener("visibilitychange", sync);
     return () => {
+      window.clearInterval(timer);
       window.removeEventListener("focus", sync);
       document.removeEventListener("visibilitychange", sync);
     };
-  }, [syncTimezone]);
+  }, [syncTimezone, userId]);
 
   return (
     <BrowserRouter>

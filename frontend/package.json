@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
-    "build": "vite build",
+    "build": "vite build --configLoader runner",
     "test": "node src/lib/scrollPosition.test.js && node src/lib/timelineClock.test.js && node src/lib/calendarDrag.test.js && node src/lib/calendarResize.test.js && node src/lib/timezoneWorkflow.test.js && node src/store/notificationStore.test.js && node ../packages/core/src/tasks/taskColor.test.js",
     "preview": "vite preview"
   },
