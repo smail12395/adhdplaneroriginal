@@ -13,6 +13,7 @@ import Tasks from "./pages/Tasks.jsx";
 import Calendar from "./pages/Calendar.jsx";
 import DailyPlanner from "./pages/DailyPlanner.jsx";
 import WeeklyPlanner from "./pages/WeeklyPlanner.jsx";
+import Download from "./pages/Download.jsx";
 import { ToastHost } from "./components/ToastHost.jsx";
 import { NotificationInitializer } from "./components/NotificationInitializer.jsx";
 import { ClockInitializer } from "./components/ClockInitializer.jsx";
@@ -149,6 +150,7 @@ export default function App() {
       <ClockInitializer />
       <AuthErrorBoundary>
         <Routes>
+          <Route path="/download" element={<Download />} />
           <Route path="/login" element={<GuestRoute><Login /></GuestRoute>} />
           <Route path="/register" element={<GuestRoute><Register /></GuestRoute>} />
           <Route path="/profile" element={<PrivateRoute><Profile /></PrivateRoute>} />
