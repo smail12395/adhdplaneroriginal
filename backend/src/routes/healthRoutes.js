@@ -8,6 +8,7 @@ router.get("/", (_req, res) => {
     status: "ok",
     service: "adhd-planner-api",
     database: mongoose.connection.readyState === 1 ? "connected" : "disconnected",
+    build: "18aa9b7",
     timestamp: new Date().toISOString()
   });
 });
