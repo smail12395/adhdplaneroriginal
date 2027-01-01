@@ -87,8 +87,8 @@ async function createSession(user, sessionOriginAt = new Date()) {
   return { accessToken, refreshToken };
 }
 
-async function issueGoogleResult(user, createSession) {
-  if (!createSession) return user.toJSON();
+async function issueGoogleResult(user, issueSession) {
+  if (!issueSession) return user.toJSON();
   const tokens = await createSession(user);
   return { user: user.toJSON(), ...tokens };
 }
@@ -120,7 +120,7 @@ export const authService = {
     }
     const profile = await authService.verifyGoogleIdToken(tokens.id_token);
     if (!createSession) return profile;
-    return authService.findOrCreateGoogleUser(profile);
+    return authService.findOrCreateGoogleUser(profile, { issueSession: createSession });
   },
 
   async register({ name, email, password }) {
@@ -261,7 +261,7 @@ export const authService = {
     return payload;
   },
 
-  async findOrCreateGoogleUser(googleProfile, { createSession = true } = {}) {
+  async findOrCreateGoogleUser(googleProfile, { issueSession = true } = {}) {
     const { sub: googleId, email, name, picture } = googleProfile;
     const normalizedEmail = String(email).trim().toLowerCase();
 
@@ -272,7 +272,7 @@ export const authService = {
         error.statusCode = 403;
         throw error;
       }
-      return issueGoogleResult(user, createSession);
+      return issueGoogleResult(user, issueSession);
     }
 
     user = await User.findOne({ email: normalizedEmail });
@@ -293,7 +293,7 @@ export const authService = {
       if (picture && !user.avatar) user.avatar = picture;
       user.emailVerified = user.emailVerified || googleProfile.email_verified;
       await user.save();
-      return issueGoogleResult(user, createSession);
+      return issueGoogleResult(user, issueSession);
     }
 
     user = await User.create({

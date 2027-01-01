@@ -120,7 +120,7 @@ export async function completeDesktopFlow({ code, state }) {
   const profile = await authService.exchangeGoogleCode(code, flow.codeVerifier, {
     createSession: false
   });
-  const user = await authService.findOrCreateGoogleUser(profile, { createSession: false });
+  const user = await authService.findOrCreateGoogleUser(profile, { issueSession: false });
 
   const handoff = base64url(crypto.randomBytes(32));
   await DesktopHandoff.create({

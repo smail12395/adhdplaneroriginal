@@ -304,7 +304,7 @@ test("desktop OAuth uses Mongo-backed flow/handoff, PKCE and one-time consumptio
     });
     assert.equal(rejectedCallback.status, 400);
 
-    const callback = await api(`/api/v1/auth/google/desktop/callback?code=google-code&state=${encodeURIComponent(state)}`, {
+    const callback = await api(`/api/v1/auth/google/desktop-callback?code=google-code&state=${encodeURIComponent(state)}`, {
       headers: { Redirect: "manual" }
     });
     assert.equal(callback.status, 302);
@@ -330,7 +330,7 @@ test("desktop OAuth uses Mongo-backed flow/handoff, PKCE and one-time consumptio
     });
     assert.equal(reuse.status, 400);
 
-    const replayFlow = await api(`/api/v1/auth/google/desktop/callback?code=google-code&state=${encodeURIComponent(state)}`);
+    const replayFlow = await api(`/api/v1/auth/google/desktop-callback?code=google-code&state=${encodeURIComponent(state)}`);
     assert.equal(replayFlow.status, 400);
   } finally {
     authService.exchangeGoogleCode = originalExchange;
@@ -344,6 +344,40 @@ test("web Google start remains redirect-based without desktop PKCE", async () =>
   assert.match(location, /accounts\.google\.com/);
   assert.match(location, /redirect_uri=http%3A%2F%2Flocalhost%3A4000%2Fapi%2Fv1%2Fauth%2Fgoogle%2Fcallback/);
   assert.doesNotMatch(location, /code_challenge=/);
+});
+
+test("web Google login issues a session for a new user", async () => {
+  const email = uniqueEmail("webgoogle");
+  const result = await authService.findOrCreateGoogleUser({
+    sub: "google-web-test-new",
+    email,
+    name: "Web Google Test",
+    email_verified: true,
+    picture: null
+  });
+
+  assert.ok(result.accessToken, "new Google user should receive an access token");
+  assert.ok(result.refreshToken, "new Google user should receive a refresh token");
+  assert.equal(result.user.email, email);
+  assert.deepEqual(result.user.authProviders, ["google"]);
+});
+
+test("web Google login links an existing local account and issues a session", async () => {
+  const user = await register("linkgoogle");
+  const result = await authService.findOrCreateGoogleUser({
+    sub: "google-web-test-link",
+    email: user.email,
+    name: "Linked Google Test",
+    email_verified: true,
+    picture: null
+  });
+
+  assert.ok(result.accessToken, "linked Google user should receive an access token");
+  assert.ok(result.refreshToken, "linked Google user should receive a refresh token");
+
+  const saved = await User.findOne({ email: user.email }).lean();
+  assert.ok(saved.googleId, "existing user should be linked with googleId");
+  assert.ok(saved.authProviders.includes("google"), "existing user should include google provider");
 });
 
 test("refresh rotation rejects a reused refresh token", async () => {
