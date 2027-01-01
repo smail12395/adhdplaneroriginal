@@ -18,7 +18,8 @@ export const env = {
   absoluteSessionExpiresIn: process.env.ABSOLUTE_SESSION_EXPIRES_IN ?? "90d",
   googleClientId: process.env.GOOGLE_CLIENT_ID ?? "",
   googleClientSecret: process.env.GOOGLE_CLIENT_SECRET ?? "",
-  googleRedirectUri: process.env.GOOGLE_REDIRECT_URI ?? ""
+  googleRedirectUri: process.env.GOOGLE_REDIRECT_URI ?? "",
+  googleDesktopRedirectUri: process.env.GOOGLE_DESKTOP_REDIRECT_URI ?? ""
 };
 
 export const isProduction = env.nodeEnv === "production";

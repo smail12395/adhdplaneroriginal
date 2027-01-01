@@ -31,6 +31,40 @@ function unavailable() {
   return error;
 }
 
+const DESKTOP_CALLBACK_PATH = "/api/v1/auth/google/desktop-callback";
+
+/**
+ * The desktop flow must not reuse the web callback: that callback has no PKCE
+ * verifier and would reject the desktop authorization code. Resolve a dedicated
+ * desktop callback on the API host that received the desktop-start request, so
+ * h9b2 and gfiz each get their own redirect URI. An explicit
+ * GOOGLE_DESKTOP_REDIRECT_URI wins (useful for custom domains).
+ */
+export function resolveGoogleDesktopRedirectUri({
+  requestHost,
+  nodeEnv = env.nodeEnv,
+  override = env.googleDesktopRedirectUri,
+  webRedirectUri = env.googleRedirectUri
+} = {}) {
+  if (override) return override;
+
+  const host = String(requestHost || "").trim().replace(/[\s/\\]/g, "");
+  if (host) {
+    const protocol = nodeEnv === "production" ? "https" : "http";
+    return `${protocol}://${host}${DESKTOP_CALLBACK_PATH}`;
+  }
+
+  try {
+    const url = new URL(webRedirectUri);
+    url.pathname = DESKTOP_CALLBACK_PATH;
+    url.search = "";
+    url.hash = "";
+    return url.toString();
+  } catch {
+    return "";
+  }
+}
+
 function assertState(state) {
   if (typeof state !== "string" || !/^[A-Za-z0-9_-]{43,128}$/.test(state)) {
     throw badRequest("Invalid state");
@@ -68,11 +102,12 @@ function assertDesktopCallback(value) {
  * the backend persists them (hashed state, verifier server-side) so the flow
  * survives Vercel serverless invocations. The browser never sees the verifier.
  */
-export async function startDesktopFlow({ state, codeVerifier, desktopCallback }) {
+export async function startDesktopFlow({ state, codeVerifier, desktopCallback, requestHost }) {
   assertState(state);
   assertVerifier(codeVerifier);
   const callback = assertDesktopCallback(desktopCallback);
-  if (!env.googleClientId || !env.googleClientSecret || !env.googleRedirectUri) {
+  const redirectUri = resolveGoogleDesktopRedirectUri({ requestHost });
+  if (!env.googleClientId || !env.googleClientSecret || !redirectUri) {
     throw unavailable();
   }
 
@@ -85,7 +120,7 @@ export async function startDesktopFlow({ state, codeVerifier, desktopCallback })
 
   const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
   url.searchParams.set("client_id", env.googleClientId);
-  url.searchParams.set("redirect_uri", env.googleRedirectUri);
+  url.searchParams.set("redirect_uri", redirectUri);
   url.searchParams.set("response_type", "code");
   url.searchParams.set("scope", "openid email profile");
   url.searchParams.set("state", state);

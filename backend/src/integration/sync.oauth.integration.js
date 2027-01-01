@@ -284,7 +284,7 @@ test("desktop OAuth uses Mongo-backed flow/handoff, PKCE and one-time consumptio
     const codeVerifier = crypto.randomBytes(32).toString("base64url");
     const desktopCallback = "http://127.0.0.1:43117/callback";
 
-    const start = await api("/api/v1/auth/google/desktop/start", {
+    const start = await api("/api/v1/auth/google/desktop-start", {
       method: "POST",
       headers: { "X-Client-Type": "native" },
       body: JSON.stringify({ state, codeVerifier, desktopCallback })
@@ -292,7 +292,12 @@ test("desktop OAuth uses Mongo-backed flow/handoff, PKCE and one-time consumptio
     assert.equal(start.status, 200, JSON.stringify(start.body));
     assert.match(start.body.data.authorizationUrl, /code_challenge=/);
     assert.doesNotMatch(start.body.data.authorizationUrl, new RegExp(codeVerifier));
-    assert.match(start.body.data.authorizationUrl, /redirect_uri=%2Fapi%2Fv1%2Fauth%2Fgoogle%2Fcallback|redirect_uri=http%3A%2F%2Flocalhost%3A4000%2Fapi%2Fv1%2Fauth%2Fgoogle%2Fcallback/);
+    const authorizationUrl = new URL(start.body.data.authorizationUrl);
+    assert.equal(
+      authorizationUrl.searchParams.get("redirect_uri"),
+      `${baseUrl}/api/v1/auth/google/desktop-callback`
+    );
+    assert.equal(authorizationUrl.searchParams.get("prompt"), "select_account");
 
     const rejectedCallback = await api("/api/v1/auth/google/desktop/start", {
       method: "POST",

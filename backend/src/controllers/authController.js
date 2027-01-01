@@ -192,7 +192,8 @@ export const authController = {
       const authorizationUrl = await desktopOAuth.startDesktopFlow({
         state,
         codeVerifier,
-        desktopCallback
+        desktopCallback,
+        requestHost: req.headers["x-forwarded-host"] || req.headers.host
       });
       res.json({ data: { authorizationUrl } });
     } catch (error) {
