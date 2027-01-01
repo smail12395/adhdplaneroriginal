@@ -1,317 +1,155 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import AuthScreen from './AuthScreen.jsx';
+import AuthScreen from './AuthScreen';
+import { Icon } from './Icons';
+import { Overview, Tasks, Profile } from './Workspace';
+import { TaskDialog } from './TaskDialog';
+import { Planner } from './Planner';
+import { BrainDump, Focus } from './Extras';
 
-function userIdOf(user) {
-  return user?._id || user?.id;
-}
-
+const uid = user => user?._id || user?.id;
 export default function App() {
-  const [status, setStatus] = useState('loading');
-  const [user, setUser] = useState(null);
-  const [session, setSession] = useState(null);
-  const [tasks, setTasks] = useState([]);
-  const [sync, setSync] = useState(null);
-  const [bootstrap, setBootstrap] = useState(null);
-  const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
-  const [title, setTitle] = useState('');
-  const userRef = useRef(null);
-
-  const refreshTasks = useCallback(async (account) => {
-    if (!account) {
-      setTasks([]);
-      return [];
-    }
+  const [status,setStatus]=useState('loading'), [user,setUser]=useState(null), [profile,setProfile]=useState(null);
+  const [tasks,setTasks]=useState([]), [page,setPage]=useState('Overview'), [sync,setSync]=useState(null);
+  const [offline,setOffline]=useState(false), [error,setError]=useState(''), [notice,setNotice]=useState('');
+  const [dialog,setDialog]=useState(null), [busy,setBusy]=useState(false), [inbox,setInbox]=useState([]), [focus,setFocus]=useState([]);
+  const account=useRef(null);
+  const reload=useCallback(async u=>{
+    if (!u || uid(account.current)!==uid(u)) return;
+    const [list,p]=await Promise.all([window.adhd.tasks.getAll(uid(u)),window.adhd.profile.get()]);
+    if (uid(account.current)!==uid(u)) return;
+    setTasks(list || []);setProfile(p || u);
+    const [i,f]=await Promise.all([window.adhd.entities.list('inbox'),window.adhd.entities.list('focus')]);
+    setInbox(i);setFocus(f);
+  },[]);
+  const syncNow=useCallback(async (show=false)=>{
+    const u=account.current;
+    if (!u) return;
+    setBusy(true);
     try {
-      const list = await window.adhd.tasks.getAll(userIdOf(account));
-      const next = Array.isArray(list) ? list : [];
-      setTasks(next);
-      return next;
-    } catch (loadError) {
-      setError(loadError.message);
-      return [];
-    }
-  }, []);
-
-  const refreshSync = useCallback(async () => {
-    try {
-      setSync(await window.adhd.sync.status());
-    } catch {
-      setSync(null);
-    }
-  }, []);
-
-  const syncNow = useCallback(async (showError = false, account = userRef.current) => {
-    try {
-      let local = null;
+      const local=await window.adhd.profile.get();
+      if(local && !local.initialized) {
+        try { await window.adhd.auth.retryImport(false); }
+        catch(e) { if(show) setError('Initial download incomplete: '+e.message); }
+      }
+      const result=await window.adhd.auth.sync();
+      if(uid(account.current)!==uid(u)) return;
+      setSync(result);setOffline(result.state==='offline');
+      if(result.state==='revoked') {
+        account.current=null;setUser(null);setProfile(null);setTasks([]);setStatus('login');
+        setNotice('Your session expired. Sign in again to sync your local changes.');return;
+      }
+      if(show && result.error) setError(result.error);
+      await reload(u);
+    } catch(e) {if(show)setError(e.message);} finally {setBusy(false);}
+  },[reload]);
+  const enter=useCallback(async result=>{
+    account.current=result.user;setUser(result.user);setOffline(Boolean(result.offline));setStatus('workspace');
+    setPage('Overview');setError('');setNotice('');
+    await reload(result.user);
+    if(!result.offline) await syncNow();
+  },[reload,syncNow]);
+  useEffect(()=>{
+    let live=true;
+    window.adhd.auth.restore().then(async result=>{
+      if(!live)return;
+      if((result.authenticated || result.offline) && result.user) await enter(result);
+      else {setStatus('login');setNotice(result.revoked?'Sign in again to sync your local data.':'');}
+    }).catch(e=>{if(live){setNotice(e.message);setStatus('login');}});
+    return ()=>{live=false;};
+  },[enter]);
+  useEffect(()=>{
+    const online=()=>{if(account.current)syncNow();};
+    const offlineEvent=()=>setOffline(true);
+    window.addEventListener('online',online);window.addEventListener('offline',offlineEvent);
+    const timer=setInterval(()=>{if(account.current && navigator.onLine) syncNow();},60000);
+    return ()=>{clearInterval(timer);window.removeEventListener('online',online);window.removeEventListener('offline',offlineEvent);};
+  },[syncNow]);
+  useEffect(()=>{
+    if(!user) return;
+    let live=true;
+    async function detect() {
       try {
-        local = await window.adhd.profile.get();
-      } catch {
-        local = null;
-      }
-
-      if (local && !local.initialized) {
-        try {
-          const bootstrap = await window.adhd.auth.retryImport(false);
-          if (bootstrap && bootstrap.status === 'imported') {
-            setBootstrap(bootstrap);
-            await refreshTasks(account);
-          }
-        } catch {
-          // Fall through to the sync attempt so the user sees the real result.
-        }
-      }
-
-      const result = await window.adhd.auth.sync();
-      await refreshSync();
-
-      if (result.state === 'revoked') {
-        userRef.current = null;
-        setUser(null);
-        setSession(null);
-        setTasks([]);
-        setBootstrap(null);
-        setSync(null);
-        setStatus('login');
-        setError('');
-        setNotice('Your session was revoked or expired. Sign in again to continue; local data is preserved on this device.');
-        return result;
-      }
-
-      if (result.state === 'offline' || result.state === 'error') {
-        if (showError) setError(result.error || 'Sync is unavailable; local data is still available.');
-        else setError('');
-        return result;
-      }
-
-      setError('');
-      if (result.pulled > 0 || result.deleted > 0) await refreshTasks(account);
-      return result;
-    } catch (syncError) {
-      await refreshSync();
-      if (showError) setError(syncError.message);
-      return null;
+        const zone=Intl.DateTimeFormat().resolvedOptions().timeZone;
+        const current=await window.adhd.profile.get();
+        if(!live || current?.timeZoneMode!=='automatic' || !zone || zone===current.timeZone) return;
+        const updated=await window.adhd.profile.detectTimeZone(zone);
+        if(live && updated) {setProfile(updated);if(navigator.onLine) void syncNow();}
+      } catch {}
     }
-  }, [refreshTasks, refreshSync]);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    async function boot() {
-      try {
-        setStatus('loading');
-        const restored = await window.adhd.auth.restore();
-
-        if (cancelled) return;
-
-        if (restored.authenticated) {
-          userRef.current = restored.user;
-          setUser(restored.user);
-          setSession({ ...restored, offline: false, revoked: false });
-          setBootstrap(restored.bootstrap || null);
-          setError('');
-          setNotice('');
-          setStatus('overview');
-          await refreshTasks(restored.user);
-          await syncNow(false, restored.user);
-        } else if (restored.offline && restored.user) {
-          userRef.current = restored.user;
-          setUser(restored.user);
-          setSession({ ...restored, offline: true, revoked: false });
-          setBootstrap(restored.localUser?.initialized
-            ? { status: 'already-initialized' }
-            : null);
-          setError('');
-          setStatus('overview');
-          await refreshTasks(restored.user);
-        } else {
-          userRef.current = null;
-          setUser(null);
-          setSession(null);
-          setTasks([]);
-          setBootstrap(null);
-          setSync(null);
-          setError('');
-          if (restored.revoked) {
-            setNotice('Your session expired or was revoked. Sign in again to sync; your local data is preserved on this device.');
-          } else if (restored.reason === 'no-session') {
-            setNotice('');
-          } else {
-            setNotice('Could not reach the sign-in server. You can sign in when you are online.');
-          }
-          setStatus('login');
-        }
-      } catch (bootError) {
-        if (cancelled) return;
-        userRef.current = null;
-        setUser(null);
-        setSession(null);
-        setTasks([]);
-        setBootstrap(null);
-        setSync(null);
-        setError('');
-        setNotice(bootError.message || 'Could not start the app.');
-        setStatus('login');
-      }
-    }
-
-    boot();
-    return () => { cancelled = true; };
-  }, [refreshTasks, refreshSync, syncNow]);
-
-  const handleAuthenticated = useCallback(async (result) => {
-    setError('');
-    setNotice('');
-    userRef.current = result.user;
-    setUser(result.user);
-    setSession({ ...result, offline: false, revoked: false });
-    setBootstrap(result.bootstrap || null);
-    setStatus('overview');
-    await refreshTasks(result.user);
-    await syncNow(false, result.user);
-  }, [refreshTasks, syncNow]);
-
-  const handleLogout = useCallback(async () => {
-    try {
-      await window.adhd.auth.logout();
-    } catch (logoutError) {
-      setError(logoutError.message);
-      return;
-    }
-    userRef.current = null;
-    setUser(null);
-    setSession(null);
-    setTasks([]);
-    setBootstrap(null);
-    setSync(null);
-    setError('');
-    setNotice('Signed out. Your local data is preserved on this device.');
-    setStatus('login');
-  }, []);
-
-  const handleRetryImport = useCallback(async () => {
-    setError('');
-    try {
-      const result = await window.adhd.auth.retryImport(false);
-      setBootstrap(result);
-      if (result.status === 'imported' || result.status === 'already-initialized') {
-        await refreshTasks(user);
-        await syncNow(false, user);
-      } else {
-        setError(result.error || 'Could not download cloud data');
-      }
-    } catch (retryError) {
-      setError(retryError.message);
-    }
-  }, [refreshTasks, syncNow, user]);
-
-  const handleSync = useCallback(async () => {
-    setError('');
-    await syncNow(true, user);
-  }, [syncNow, user]);
-
-  async function addTask() {
-    const value = title.trim();
-    if (!value || !user) return;
-    try {
-      const created = await window.adhd.tasks.create({
-        userId: userIdOf(user),
-        data: { title: value }
-      });
-      setTasks((current) => [created, ...current]);
-      setTitle('');
-      await handleSync();
-    } catch (taskError) {
-      setError(taskError.message);
-    }
+    void detect();
+    const timer=setInterval(detect,60000);
+    window.addEventListener('focus',detect);
+    return ()=>{live=false;clearInterval(timer);window.removeEventListener('focus',detect);};
+  },[user,syncNow]);
+  useEffect(()=>{
+    const p=profile?.preferences || {};
+    const root=document.documentElement;
+    root.style.setProperty('--accent',/^#[0-9a-f]{6}$/i.test(p.accentColor||'')?p.accentColor:'#71886d');
+    const media=matchMedia('(prefers-color-scheme: dark)');
+    const apply=()=>{root.dataset.theme=(!p.theme||p.theme==='system')?(media.matches?'dark':'light'):p.theme;root.dataset.calm=String(Boolean(p.calmMode));};
+    apply();media.addEventListener('change',apply);return ()=>media.removeEventListener('change',apply);
+  },[profile]);
+  async function changed() {
+    await reload(account.current);
+    try {setSync(await window.adhd.sync.status());} catch {}
+    if(!offline && navigator.onLine) void syncNow();
   }
-
-  async function removeTask(task) {
-    if (!user) return;
-    try {
-      await window.adhd.tasks.delete(task.id, userIdOf(user));
-      setTasks((current) => current.filter((item) => item.id !== task.id));
-      await handleSync();
-    } catch (taskError) {
-      setError(taskError.message);
-    }
+  async function saveTask(data) {
+    if(dialog?.task) await window.adhd.tasks.update(dialog.task.id,{userId:uid(user),data});
+    else await window.adhd.tasks.create({userId:uid(user),data});
+    setDialog(null);await changed();
   }
-
-  if (status === 'loading') {
-    return (
-      <div style={{ padding: 40, fontFamily: 'Segoe UI, system-ui, sans-serif' }}>
-        <h1>ADHD Planner</h1>
-        <p>Restoring session…</p>
-      </div>
-    );
+  async function updateTask(task,data) {
+    try {await window.adhd.tasks.update(task.id,{userId:uid(user),data});await changed();}
+    catch(e){setError(e.message);}
   }
-
-  if (status === 'login' || !user) {
-    return <AuthScreen onAuthenticated={handleAuthenticated} notice={notice} />;
+  async function toggle(task) {
+    try {await window.adhd.tasks.markCompleted(task.id,uid(user),task.status!=='completed');await changed();}
+    catch(e){setError(e.message);}
   }
-
-  const offline = Boolean(session?.offline);
-  const importPending = bootstrap
-    && bootstrap.status !== 'imported'
-    && bootstrap.status !== 'already-initialized';
-
-  return (
-    <div style={{ padding: 24, maxWidth: 900, fontFamily: 'Segoe UI, system-ui, sans-serif' }}>
-      <h1>ADHD Planner</h1>
-      <p>Signed in as {user.email || user.name}</p>
-
-      {offline && (
-        <div role="alert" style={{ background: '#fff3cd', border: '1px solid #ffe08a', padding: 10, margin: '12px 0' }}>
-          You are offline. Local data is available; connect and sync to update the cloud.
-        </div>
-      )}
-
-      {importPending && (
-        <div role="alert" style={{ background: '#fff3cd', border: '1px solid #ffe08a', padding: 10, margin: '12px 0' }}>
-          {bootstrap?.status === 'failed'
-            ? `Initial cloud download incomplete: ${bootstrap.error}`
-            : 'Waiting for the initial cloud download.'}
-          <button onClick={handleRetryImport} style={{ marginLeft: 10 }}>Retry download</button>
-        </div>
-      )}
-
-      {error && <div role="alert" style={{ color: '#b00020', margin: '12px 0' }}>{error}</div>}
-
-      <nav style={{ display: 'flex', gap: 8, margin: '12px 0' }}>
-        <button onClick={handleSync}>Sync now</button>
-        <button onClick={handleLogout}>Log out</button>
-      </nav>
-
-      <h2>Overview</h2>
-      <p>Tasks on this device: {tasks.length}</p>
-      <p>
-        Sync: {sync ? sync.state : 'unknown'}
-        {sync?.pending ? ` (pending ${sync.pending})` : ''}
-        {sync?.lastSync ? ` · last sync ${new Date(sync.lastSync).toLocaleString()}` : ''}
-      </p>
-
-      <h2>Tasks</h2>
-      <input
-        value={title}
-        onChange={(event) => setTitle(event.target.value)}
-        placeholder="New task"
-      />
-      <button onClick={addTask}>Add</button>
-      <ul>
-        {tasks.map((task) => (
-          <li key={task.id}>
-            {task.title}
-            {' '}
-            <button onClick={() => removeTask(task)}>Delete</button>
-          </li>
-        ))}
-      </ul>
-
-      <details style={{ marginTop: 20 }}>
-        <summary>Profile</summary>
-        <p>{user.name} / {user.email}</p>
-        <p>Time zone: {user.timeZone || 'UTC'}</p>
-      </details>
-    </div>
-  );
+  async function remove(task) {
+    if(!window.confirm('Delete this task?'))return;
+    try{await window.adhd.tasks.delete(task.id,uid(user));await changed();}catch(e){setError(e.message);}
+  }
+  async function saveProfile(data) {
+    const p=await window.adhd.profile.update(data);setProfile(p);
+    if(!offline && navigator.onLine) void syncNow();
+  }
+  async function saveSuggestionPreferences(preferences) {
+    if (!profile) return;
+    const next = { ...(profile.preferences || {}), ...preferences };
+    await saveProfile({ ...profile, preferences: next });
+  }
+  async function logout() {
+    try{await window.adhd.auth.logout();account.current=null;setUser(null);setProfile(null);setTasks([]);setSync(null);
+      setDialog(null);setStatus('login');setNotice('Signed out. Local data is preserved on this device.');setError('');}
+    catch(e){setError(e.message);}
+  }
+  if(status==='loading') return <div className="loading">Restoring your workspace…</div>;
+  if(status==='login' || !user) return <AuthScreen onAuthenticated={enter} notice={notice}/>;
+  const add=slot=>setDialog({task:null,slot:typeof slot==='string'?slot:null}), edit=task=>setDialog({task});
+  return <div className="workspace">
+    <aside className="sidebar"><div className="brand"><span className="brand-icon"><Icon name="wind" size={25}/></span><div><strong>daylight</strong><small>YOUR GENTLE PLANNER</small></div></div>
+      <div className="nav-label">WORKSPACE</div><nav aria-label="Workspace">{[['Overview','overview'],['Tasks','tasks'],['Calendar','overview'],['Daily Planner','clock'],['Weekly Planner','tasks'],['Brain Dump','spark'],['Focus','clock'],['Profile','user']].map(([label,icon])=>
+        <button key={label} className={page===label?'active':''} aria-current={page===label?'page':undefined} onClick={()=>{setPage(label);setError('');}}><Icon name={icon}/>{label}</button>)}</nav>
+      <div className="side-account"><span className="avatar">{(profile?.name||user.email||'?')[0].toUpperCase()}</span><div><strong>{profile?.name||user.name}</strong><small>{user.email}</small></div></div>
+    </aside>
+    <main className="main"><header className="topbar"><div><span>Workspace / </span><b>{page}</b></div><div className="top-actions">
+      <span className={'connection '+(offline?'off':'')}><i/>{offline?'Offline':sync?.pending?'Pending sync':'Connected'}</span>
+      <button className="icon-btn" title="Sync now" aria-label="Sync now" disabled={busy} onClick={()=>{setError('');syncNow(true);}}><Icon name="sync" size={19}/></button>
+    </div></header>
+    <div className="page-wrap">
+      {profile && !profile.initialized && <div className="banner">Your initial cloud download is incomplete. <button className="soft" onClick={()=>syncNow(true)}>Retry download</button></div>}
+      {offline && <div className="banner">You’re offline. Changes are saved on this device and will sync when you reconnect.</div>}
+      {error && <div className="banner error-text" role="alert">{error}<button className="icon-btn" onClick={()=>setError('')} aria-label="Dismiss"><Icon name="close" size={16}/></button></div>}
+      {page==='Overview' && <Overview {...{tasks,profile,add,toggle,edit}} go={setPage} onSavePreferences={saveSuggestionPreferences}/>}
+      {page==='Tasks' && <Tasks {...{tasks,profile,add,toggle,edit,remove}} stage={(t,status)=>updateTask(t,{status})}/>}
+      {['Calendar','Daily Planner','Weekly Planner'].includes(page) && profile && <Planner kind={page} profile={profile} tasks={tasks}
+        onCreate={add} onEdit={edit} onToggle={toggle} onDelete={remove} onUpdate={updateTask}/>}
+      {page==='Brain Dump' && <BrainDump items={inbox} profile={profile} changed={changed} onError={setError}/>}
+      {page==='Focus' && <Focus tasks={tasks} sessions={focus} user={user} changed={changed} onError={setError} onToggle={toggle}/>}
+      {page==='Profile' && profile && <Profile profile={profile} save={saveProfile} logout={logout}/>}
+    </div></main>
+    {dialog && <TaskDialog task={dialog.task} slot={dialog.slot} profile={profile} onSave={saveTask} onClose={()=>setDialog(null)}/>}
+  </div>;
 }

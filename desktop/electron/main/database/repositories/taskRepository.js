@@ -33,7 +33,7 @@ const taskRepository = {
       data.dueDate || null, data.estimatedMinutes || null, data.actualMinutes || null, data.energyRequired || 'medium',
       data.category || null, data.scheduledStart || null, data.scheduledEnd || null,
       data.recurrence ? JSON.stringify(data.recurrence) : null, data.seriesId || null, data.occurrenceDate || null,
-      data.completedAt || null, data.serverVersion || 0, now, now);
+      data.completedAt || (data.status === 'completed' ? now : null), data.serverVersion || 0, now, now);
     return this.getById(id, userId);
   },
   update(id, userId, data) {

@@ -3,6 +3,7 @@ const { getAccessToken } = require('../auth/tokenStore');
 const { refreshSession } = require('../auth/sessionManager');
 const { taskRepository } = require('../database/repositories/taskRepository');
 const { getApiBaseUrl } = require('../config');
+const { accountRepository } = require('../database/repositories/accountRepository');
 const { getActiveUserId } = require('../security/credentialStore');
 
 async function send(path, options, token) {
@@ -64,6 +65,11 @@ function applyRemoteTask(task, userId) {
   });
 }
 
+function hasPending(userId, type, id, except = '') {
+  return Boolean(getDb().prepare(`SELECT 1 FROM sync_outbox WHERE user_id=? AND entity_type=?
+    AND entity_id=? AND id<>? AND status IN ('pending','in_progress','failed') LIMIT 1`).get(userId, type, id, except));
+}
+
 function markOutboxResults(results, userId, operations) {
   const update = getDb().prepare(`UPDATE sync_outbox
       SET status=?, server_version=COALESCE(?, server_version), last_error=?, updated_at=?
@@ -81,10 +87,10 @@ function markOutboxResults(results, userId, operations) {
       // Converge the local copy with the authoritative task now; a confirmed
       // delete is left for the pull to hard-remove locally so a soft-deleted
       // row is not resurrected by an upsert. The pull remains the safety net.
-      if (result.task && !result.deleted) applyRemoteTask(result.task, userId);
+      if (result.task && !result.deleted && !hasPending(userId, 'task', operation.entityId, outboxId)) applyRemoteTask(result.task, userId);
       update.run('synced', result.serverVersion ?? null, null, new Date().toISOString(), outboxId);
     } else if (result.status === 'conflict' && result.task) {
-      if (!result.deleted) applyRemoteTask(result.task, userId);
+      if (!result.deleted && !hasPending(userId, 'task', operation.entityId, outboxId)) applyRemoteTask(result.task, userId);
       update.run('synced', result.serverVersion ?? null, null, new Date().toISOString(), outboxId);
     } else {
       getDb().prepare(`UPDATE sync_outbox
@@ -95,12 +101,44 @@ function markOutboxResults(results, userId, operations) {
   }
 }
 
+async function pushProfiles(userId) {
+  const ops = getDb().prepare(`SELECT * FROM sync_outbox WHERE user_id=? AND entity_type='profile'
+    AND status IN ('pending','failed') ORDER BY rowid`).all(userId);
+  let pushed = 0;
+  for (const op of ops) {
+    const detected = Boolean(JSON.parse(op.payload).detectedTimeZone);
+    const response = await apiRequest(detected ? '/users/me/preferences' : '/users/me', { method: 'PATCH', body: op.payload });
+    if (!response.ok) throw new Error(`Profile update failed (HTTP ${response.status})`);
+    getDb().prepare("UPDATE sync_outbox SET status='synced', updated_at=? WHERE id=?")
+      .run(new Date().toISOString(), op.id);
+    pushed++;
+  }
+  return pushed;
+}
+
+async function pullProfile(userId) {
+  const response = await apiRequest('/users/me');
+  if (!response.ok) throw new Error(`Profile download failed (HTTP ${response.status})`);
+  const payload = await response.json();
+  const profile = payload.data?.user;
+  if (!profile || String(profile._id || profile.id) !== String(userId) || hasPending(userId, 'profile', userId)) return;
+  const current = accountRepository.getLocalUser(userId);
+  accountRepository.saveLocalUser(profile, { initialized: current?.initialized || false,
+    importedAt: current?.importedAt, lastSyncAt: new Date().toISOString() });
+}
+
 async function push(userId) {
   const ops = getDb().prepare(`SELECT * FROM sync_outbox
-      WHERE user_id=? AND status IN ('pending','failed') AND retry_count < 10
-      ORDER BY created_at LIMIT 50`).all(userId);
+      WHERE user_id=? AND entity_type IN ('task','inbox','focus') AND status IN ('pending','failed') AND retry_count < 10
+      ORDER BY rowid LIMIT 50`).all(userId);
 
   if (ops.length === 0) return { pushed: 0, failed: 0 };
+
+  if (ops.some(op => op.entity_type !== 'task')) {
+    const status = await apiRequest('/sync/status');
+    const info = status.ok && await status.json();
+    if (!info || info.data?.protocolVersion !== 2) throw new Error('Brain Dump and Focus sync require backend protocol version 2.');
+  }
 
   const operations = ops.map((op) => ({
     id: op.id,
@@ -127,6 +165,7 @@ async function push(userId) {
 
   const payload = await response.json();
   const results = payload.data?.results || payload.results || [];
+  if (results.length !== operations.length) throw new Error('Incomplete sync response.');
   markOutboxResults(results, userId, operations);
   return {
     pushed: results.filter((result) => result.status === 'synced').length,
@@ -150,12 +189,15 @@ async function pull(userId) {
     const payload = await response.json();
     const data = payload.data || payload;
 
+    const { replaceSnapshot } = require('../database/repositories/entityRepository');
+    if (Array.isArray(data.inbox)) replaceSnapshot(userId, 'inbox', data.inbox);
+    if (Array.isArray(data.focusSessions)) replaceSnapshot(userId, 'focus', data.focusSessions);
     for (const task of data.tasks || []) {
-      applyRemoteTask(task, userId);
+      if (!hasPending(userId, 'task', task.id)) applyRemoteTask(task, userId);
       pulled += 1;
     }
     for (const item of data.deleted || []) {
-      taskRepository.deleteTask(item.id, userId);
+      if (!hasPending(userId, 'task', item.id)) taskRepository.deleteTask(item.id, userId);
     }
     deleted += (data.deleted || []).length;
 
@@ -168,7 +210,13 @@ async function pull(userId) {
   return { pulled, deleted, cursor };
 }
 
-async function runSync() {
+let activeSync = null;
+function runSync() {
+  if (!activeSync) activeSync = performSync().finally(() => { activeSync = null; });
+  return activeSync;
+}
+
+async function performSync() {
   getDb().prepare("UPDATE sync_outbox SET status='pending' WHERE status='in_progress'").run();
 
   const userId = await getActiveUserId();
@@ -178,8 +226,11 @@ async function runSync() {
       WHERE user_id=? AND status IN ('pending','in_progress','failed')`).get(userId).c;
 
   try {
+    const profilePushed = await pushProfiles(userId);
     const pushResult = await push(userId);
     const pullResult = await pull(userId);
+    if (pullResult.error) throw new Error(pullResult.error);
+    await pullProfile(userId);
     const pending = getDb().prepare(`SELECT COUNT(*) AS c FROM sync_outbox
         WHERE user_id=? AND status IN ('pending','in_progress','failed')`).get(userId).c;
 
@@ -188,7 +239,7 @@ async function runSync() {
 
     return {
       userId,
-      pushed: pushResult.pushed,
+      pushed: pushResult.pushed + profilePushed,
       pulled: pullResult.pulled || 0,
       deleted: pullResult.deleted || 0,
       pending,

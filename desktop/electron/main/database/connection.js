@@ -45,6 +45,7 @@ async function openDatabase() {
     CREATE TABLE IF NOT EXISTS local_user (id TEXT PRIMARY KEY, email TEXT, name TEXT, timeZone TEXT, timeZoneMode TEXT, data TEXT, updated_at TEXT);
     CREATE TABLE IF NOT EXISTS tasks (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, title TEXT NOT NULL, color TEXT, description TEXT, priority TEXT, status TEXT, dueDate TEXT, estimatedMinutes INTEGER, actualMinutes INTEGER, energyRequired TEXT, category TEXT, scheduledStart TEXT, scheduledEnd TEXT, recurrence TEXT, seriesId TEXT, occurrenceDate TEXT, completedAt TEXT, server_version INTEGER, deleted INTEGER DEFAULT 0, updated_at TEXT, created_at TEXT);
     CREATE TABLE IF NOT EXISTS focus_sessions (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, taskId TEXT, startTime TEXT, endTime TEXT, duration INTEGER, data TEXT, synced INTEGER DEFAULT 0, created_at TEXT);
+    CREATE TABLE IF NOT EXISTS local_entities (user_id TEXT NOT NULL, type TEXT NOT NULL, id TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY(user_id,type,id));
     CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
     CREATE TABLE IF NOT EXISTS sync_outbox (id TEXT PRIMARY KEY, entity_type TEXT, entity_id TEXT, op_type TEXT, payload TEXT, idempotency_key TEXT UNIQUE, base_server_version INTEGER, status TEXT, retry_count INTEGER DEFAULT 0, last_error TEXT, created_at TEXT, updated_at TEXT);
     CREATE TABLE IF NOT EXISTS sync_state (key TEXT PRIMARY KEY, value TEXT);

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Icon } from './Icons';
 
 function validateLogin(form) {
   const errors = {};
@@ -114,7 +115,8 @@ export default function AuthScreen({ onAuthenticated, notice = '' }) {
     <div className="auth-page">
       <div className="auth-card">
         <div className="auth-header">
-          <div className="brand-mark"><span className="brand-letter">A</span></div>
+          <div className="brand-mark"><Icon name="wind" size={26}/></div>
+          <div className="auth-brand">daylight</div>
           <h1>{isLogin ? 'Welcome back' : 'Create an account'}</h1>
           <p>{isLogin ? 'Sign in to your planner' : 'Join your personal planner'}</p>
         </div>

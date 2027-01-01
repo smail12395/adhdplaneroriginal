@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld('adhd', {
     getAll: (userId) => ipcRenderer.invoke('tasks:getAll', userId),
     create: (p) => ipcRenderer.invoke('tasks:create', p),
     update: (id, p) => ipcRenderer.invoke('tasks:update', id, p),
+    markCompleted: (id, userId, completed = true) => ipcRenderer.invoke('tasks:update', id, { userId, data: { status: completed ? 'completed' : 'todo' } }),
     delete: (id, userId) => ipcRenderer.invoke('tasks:delete', id, userId),
     search: (q, userId) => ipcRenderer.invoke('tasks:search', q, userId)
   },
@@ -23,8 +24,15 @@ contextBridge.exposeInMainWorld('adhd', {
     status: () => ipcRenderer.invoke('sync:status'),
     trigger: () => ipcRenderer.invoke('sync:trigger')
   },
+  entities: {
+    list: type => ipcRenderer.invoke('entities:list', type),
+    save: (type, item) => ipcRenderer.invoke('entities:save', type, item),
+    delete: (type, id) => ipcRenderer.invoke('entities:delete', type, id),
+    convert: (id, data) => ipcRenderer.invoke('entities:convert', id, data)
+  },
   profile: {
     get: () => ipcRenderer.invoke('profile:get'),
+    detectTimeZone: zone => ipcRenderer.invoke('profile:detect-timezone', zone),
     update: (p) => ipcRenderer.invoke('profile:update', p)
   }
 });

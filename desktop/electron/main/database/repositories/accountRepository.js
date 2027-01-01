@@ -22,6 +22,7 @@ function normalizeLocalUser(row) {
     id: row.id,
     email: row.email || data.email,
     name: row.name || data.name,
+    avatar: data.avatar || null,
     timeZone: row.timeZone || data.timeZone || data.timezone || 'UTC',
     timeZoneMode: row.timeZoneMode || data.timeZoneMode || 'automatic',
     locale: data.locale,
@@ -43,7 +44,9 @@ const accountRepository = {
   saveLocalUser(profile, { initialized = false, importedAt = null, lastSyncAt = null } = {}) {
     const db = getDb();
     const existing = db.prepare('SELECT * FROM local_user WHERE id=?').get(profile._id || profile.id);
-    const data = JSON.stringify(profile);
+    const { data: previousData, initialized: _initialized, importedAt: _importedAt,
+      lastSyncAt: _lastSyncAt, ...fields } = profile;
+    const data = JSON.stringify({ ...(previousData || {}), ...fields });
     db.prepare(`INSERT INTO local_user (
         id, email, name, timeZone, timeZoneMode, data, updated_at,
         initialized, imported_at, last_sync_at
@@ -75,9 +78,18 @@ const accountRepository = {
   initializeWithSnapshot({ userId, profile, tasks = [], categories = [], focusSessions = [], deleted = [], cursor }) {
     const db = getDb();
     const transaction = db.transaction(() => {
-      this.saveLocalUser(profile, { initialized: true, importedAt: nowIso(), lastSyncAt: nowIso() });
+      const existing = this.getLocalUser(userId);
+      const pending = db.prepare(`SELECT 1 FROM sync_outbox WHERE user_id=? AND entity_type='profile'
+        AND status IN ('pending','in_progress','failed') LIMIT 1`).get(userId);
+      this.saveLocalUser(pending && existing ? { ...profile, name: existing.name,
+        avatar: existing.data.avatar, timeZone: existing.timeZone, timeZoneMode: existing.timeZoneMode,
+        locale: existing.locale, timeFormat: existing.timeFormat, preferences: existing.preferences } : profile,
+        { initialized: true, importedAt: nowIso(), lastSyncAt: nowIso() });
 
+      const hasPendingTask = db.prepare(`SELECT 1 FROM sync_outbox WHERE user_id=? AND entity_type='task'
+        AND entity_id=? AND status IN ('pending','in_progress','failed') LIMIT 1`);
       for (const task of tasks) {
+        if (hasPendingTask.get(userId, task.id)) continue;
         taskRepository.upsert({
           ...task,
           userId,
@@ -94,7 +106,7 @@ const accountRepository = {
       }
 
       for (const item of deleted) {
-        taskRepository.deleteTask(item.id, userId);
+        if (!hasPendingTask.get(userId, item.id)) taskRepository.deleteTask(item.id, userId);
       }
 
       db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value')

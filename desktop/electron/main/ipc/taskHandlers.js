@@ -47,9 +47,11 @@ function registerTaskHandlers() {
     const data = dataOf(payload);
     if (!userId) throw new Error('Not signed in');
     const task = db.transaction(() => {
-      const updated = taskRepository.update(id, userId, data);
+      const patch = { ...data };
+      if (patch.status !== undefined) patch.completedAt = patch.status === 'completed' ? (patch.completedAt || new Date().toISOString()) : null;
+      const updated = taskRepository.update(id, userId, patch);
       if (!updated) return null;
-      enqueue(userId, 'task', id, 'update', data);
+      enqueue(userId, 'task', id, 'update', updated);
       return updated;
     })();
     return task;
